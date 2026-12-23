@@ -31,8 +31,19 @@ class MainActivity : ComponentActivity() {
         if (HomeState.homeBringsTop.value) HomeState.startTopScreen(this)
     }
 
+    override fun onStart() {
+        super.onStart()
+        Widgets.start(this)
+    }
+
+    override fun onStop() {
+        Widgets.stop(this)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        Screens.register(this)
         claimGamepad()
     }
 

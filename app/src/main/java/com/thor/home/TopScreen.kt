@@ -189,6 +189,17 @@ fun TopScreen() {
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Medium,
                     )
+                    if (s.desc.isNotEmpty()) {
+                        Text(
+                            text = s.desc,
+                            color = Txt.copy(alpha = 0.9f),
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(420.dp),
+                        )
+                    }
                     val stat = stats[s.pkg]
                     if (!s.pkg.startsWith("folder:")) {
                         Text(

@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 /** Demande le focus manette sur un élément dès que la fenêtre est prête. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun AutoFocus(requester: FocusRequester) {
+fun AutoFocus(requester: FocusRequester) {
     val input = LocalInputModeManager.current
     LaunchedEffect(requester) {
         delay(150)
@@ -74,7 +74,7 @@ private fun AutoFocus(requester: FocusRequester) {
 }
 
 @Composable
-private fun DialogFrame(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun DialogFrame(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             modifier = Modifier
@@ -93,7 +93,7 @@ private fun DialogFrame(title: String, onDismiss: () -> Unit, content: @Composab
 
 /** Ligne de menu utilisable à la manette (A) comme au toucher. */
 @Composable
-private fun ChoiceRow(
+fun ChoiceRow(
     label: String,
     focusRequester: FocusRequester? = null,
     icon: ImageBitmap? = null,
@@ -168,10 +168,48 @@ fun ItemOptionsDialog(item: AppItem, onDismiss: () -> Unit) {
             }
         }
     }
-    fun pick(s: String) {
+    var choosing by rememberSaveable { mutableStateOf("") } // emplacement d'image à remplir
+    var online by rememberSaveable { mutableStateOf("") }
+    fun fromFiles(s: String) {
+        choosing = ""
         slot = s
         runCatching { picker.launch(arrayOf("image/*")) }
             .onFailure { error = "Aucun sélecteur de fichiers sur cet appareil" }
+    }
+
+    if (online.isNotEmpty()) {
+        OnlinePickerDialog(item, online, onDismiss = { online = "" })
+        return
+    }
+    if (choosing.isNotEmpty()) {
+        val choice = remember { FocusRequester() }
+        AutoFocus(choice)
+        DialogFrame("Choisir l'image", { choosing = "" }) {
+            ChoiceRow("🌐  Chercher en ligne (gratuit)", focusRequester = choice) {
+                online = choosing
+                choosing = ""
+            }
+            ChoiceRow("📂  Depuis mes fichiers") { fromFiles(choosing) }
+            ChoiceRow("Annuler") { choosing = "" }
+        }
+        return
+    }
+
+    var editing by rememberSaveable { mutableStateOf("") }
+    if (editing.isNotEmpty()) {
+        val name = editing == "name"
+        TextDialog(
+            title = if (name) "Changer le nom (le fichier ne change pas)" else "Description",
+            initial = if (name) item.label else item.desc,
+            singleLine = name,
+            help = if (name) "Laisse vide pour reprendre le nom d'origine." else "Affichée sur l'autre écran.",
+            onSave = {
+                if (name) HomeState.rename(item.pkg, it) else HomeState.setDescription(item.pkg, it)
+                editing = ""
+            },
+            onDismiss = { editing = "" },
+        )
+        return
     }
 
     val isFolder = item.pkg.startsWith("folder:")
@@ -184,16 +222,26 @@ fun ItemOptionsDialog(item: AppItem, onDismiss: () -> Unit) {
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            if (!isFolder) {
+                ChoiceRow("✏️  Changer le nom", focusRequester = first) { editing = "name" }
+                ChoiceRow("📝  Écrire une description", trailing = if (item.desc.isNotEmpty()) "✓" else "") {
+                    editing = "desc"
+                }
+                ChoiceRow("🌐  Chercher images et description sur internet") {
+                    HomeState.scrapeItem(item)
+                    onDismiss()
+                }
+            }
             ChoiceRow(
-                "🖼️  Image de la tuile (cet écran)",
-                focusRequester = first,
+                "🖼️  Changer l'icône (image de la tuile)",
+                focusRequester = if (isFolder) first else null,
                 trailing = if (item.tile != null) "✓" else "",
-            ) { pick(UserImages.TILE) }
+            ) { choosing = UserImages.TILE }
             ChoiceRow("🌄  Image en grand sur l'autre écran", trailing = if (item.hero != null) "✓" else "") {
-                pick(UserImages.HERO)
+                choosing = UserImages.HERO
             }
             ChoiceRow("🔤  Logo sur l'autre écran", trailing = if (item.logo != null) "✓" else "") {
-                pick(UserImages.LOGO)
+                choosing = UserImages.LOGO
             }
             if (item.tile != null || item.hero != null || item.logo != null) {
                 ChoiceRow("♻️  Remettre les images d'origine") {
@@ -201,11 +249,27 @@ fun ItemOptionsDialog(item: AppItem, onDismiss: () -> Unit) {
                     HomeState.imagesChanged()
                 }
             }
-            if (!isFolder) {
-                ChoiceRow(if (item.inGames) "➖  Retirer de l'onglet Jeux" else "🎮  Ajouter à l'onglet Jeux") {
-                    HomeState.toggleGame(item)
+            val onHome = HomeLayout.has(item.pkg)
+            if (onHome) {
+                ChoiceRow("✥  Déplacer sur l'accueil") {
+                    HomeState.startMoving(item.pkg)
                     onDismiss()
                 }
+                ChoiceRow("⤢  Changer la taille de la case") {
+                    if (!HomeLayout.resize(item.pkg)) HomeState.noteRomMessage("Pas assez de place autour")
+                    onDismiss()
+                }
+            }
+            ChoiceRow(if (onHome) "➖  Retirer de l'accueil" else "➕  Ajouter à l'accueil") {
+                if (onHome) HomeLayout.removeFromHome(item.pkg) else HomeLayout.add(item.pkg)
+                onDismiss()
+            }
+            val docked = item.pkg in HomeLayout.dock.value
+            ChoiceRow(if (docked) "⬇️  Retirer de la barre du haut" else "⬆️  Mettre dans la barre du haut") {
+                HomeLayout.toggleDock(item.pkg)
+                onDismiss()
+            }
+            if (!isFolder) {
                 ChoiceRow(if (item.fav) "☆  Retirer des favoris" else "★  Mettre en favori") {
                     HomeState.toggleFav(item)
                     onDismiss()
@@ -231,7 +295,12 @@ fun ItemOptionsDialog(item: AppItem, onDismiss: () -> Unit) {
 
 /** Console d'une ROM ajoutée à la main quand on ne peut pas la deviner. */
 @Composable
-fun ConsoleDialog(fileName: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun ConsoleDialog(
+    fileName: String,
+    autoLabel: String? = null,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val first = remember { FocusRequester() }
     AutoFocus(first)
     val ext = fileName.substringAfterLast('.', "").lowercase()
@@ -243,6 +312,7 @@ fun ConsoleDialog(fileName: String, onPick: (String) -> Unit, onDismiss: () -> U
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            if (autoLabel != null) ChoiceRow(autoLabel) { onPick("") }
             systems.forEachIndexed { i, s ->
                 ChoiceRow(s.label, focusRequester = if (i == 0) first else null) { onPick(s.key) }
             }
@@ -364,3 +434,37 @@ fun ThemeEditorDialog(editing: MyTheme?, onDismiss: () -> Unit) {
         ChoiceRow("Annuler", onClick = onDismiss)
     }
 }
+
+/** Saisie d'un texte (nom, description, clé) avec le clavier à l'écran. */
+@Composable
+fun TextDialog(
+    title: String,
+    initial: String,
+    singleLine: Boolean,
+    help: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var value by rememberSaveable { mutableStateOf(initial) }
+    DialogFrame(title, onDismiss) {
+        Text(help, color = Muted, fontSize = 12.sp)
+        OutlinedTextField(
+            value = value,
+            onValueChange = { value = it },
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else 6,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Txt,
+                unfocusedTextColor = Txt,
+                cursorColor = Accent,
+                focusedBorderColor = Accent,
+                unfocusedBorderColor = Muted,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ChoiceRow("✅  Enregistrer") { onSave(value) }
+        ChoiceRow("Annuler", onClick = onDismiss)
+    }
+}
+
+fun Modifier.focusRequesterCompat(requester: FocusRequester): Modifier = focusRequester(requester)

@@ -85,6 +85,17 @@ object UserImages {
         target.path
     }.getOrNull()
 
+    /** Même chose pour une image téléchargée. */
+    fun saveBytes(context: Context, bytes: ByteArray, id: String, slot: String): String? {
+        val tmp = File(context.cacheDir, "download.img")
+        return try {
+            tmp.writeBytes(bytes)
+            save(context, Uri.fromFile(tmp), id, slot)
+        } finally {
+            tmp.delete()
+        }
+    }
+
     fun clear(id: String) {
         val prefix = base(id) + "."
         dir.listFiles().orEmpty().filter { it.name.startsWith(prefix) }.forEach { it.delete() }
@@ -105,7 +116,7 @@ object UserImages {
     }.getOrNull()
 
     fun load(path: String, maxSide: Int): ImageBitmap? {
-        val key = "$path@$maxSide"
+        val key = "$path@$maxSide@${File(path).lastModified()}"
         cache.get(key)?.let { return it }
         return decodeFile(path, maxSide)?.also { cache.put(key, it) }
     }

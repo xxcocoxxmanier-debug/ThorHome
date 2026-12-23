@@ -5,6 +5,20 @@ Launcher Android (Kotlin + Jetpack Compose) pensé pour transformer la AYN Thor 
 - **Écran du bas** : l'interface (onglets Jeux / Apps / Réglages), entièrement jouable à la manette.
 - **Écran du haut** : vitrine du jeu sélectionné + derniers jeux lancés. Les jeux se lancent sur cet écran.
 
+## Nouveautés 7.0
+
+- Un seul onglet **Accueil** : cases par pages avec applis, jeux, consoles et widgets ; barre de raccourcis en haut.
+- Avec les styles « rangée » (PlayStation, Switch…), l'accueil devient un volet horizontal.
+- **X** sur une case vide : ajouter. **X** sur un élément : déplacer, redimensionner, retirer, paramètres.
+- Dossiers de ROMs ajoutés un par un.
+- Images gratuites au choix : Libretro, Apple, Wikipédia (et SteamGridDB avec une clé).
+
+## Nouveautés 6.1
+
+- **X ou Select** sur un jeu : changer son nom (dans l'appli seulement), sa description, ses images, ou les chercher en ligne.
+- **Scraping** : Libretro (sans compte), SteamGridDB (clé gratuite), ScreenScraper ; descriptions depuis Wikipédia.
+- **Réglages ▸ Diagnostic des écrans** pour voir quelle fenêtre est sur quel écran.
+
 ## Nouveautés 6.0
 
 - **Manette** : l'écran vitrine ne prend plus les boutons, ils vont à l'interface.

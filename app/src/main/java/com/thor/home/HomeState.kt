@@ -63,6 +63,7 @@ data class AppItem(
     val tile: ImageBitmap? = null,  // image personnelle de la tuile
     val hero: String? = null,       // chemin : image personnelle en grand sur l'autre écran
     val logo: String? = null,       // chemin : logo personnel sur l'autre écran
+    val desc: String = "",          // description affichée sur l'autre écran
 ) {
     /** Image à afficher : la jaquette si on en a une, sinon l'icône de l'appli. */
     val art: ImageBitmap get() = cover ?: icon
@@ -180,7 +181,88 @@ object HomeState {
     private val manualFile: File get() = File(app.filesDir, "manual_roms.json")
 
     private fun allRoms(): List<RomItem> =
-        (_romList.value + _manualRoms.value).distinctBy { it.uri }
+        (_romList.value + _folderRoms.value + _manualRoms.value)
+            .distinctBy { RomLaunchers.realPath(Uri.parse(it.uri)) ?: it.uri }
+            .distinctBy { it.id }
+
+    // Dossiers de ROMs choisis un par un (en plus du dossier principal)
+    class RomFolderRef(val tree: String, val system: String?)
+
+    private val _folderRoms = MutableStateFlow<List<RomItem>>(emptyList())
+    private val folderRomsFile: File get() = File(app.filesDir, "folder_roms.json")
+    private val _extraFolders = MutableStateFlow<List<RomFolderRef>>(emptyList())
+    val extraFolders: StateFlow<List<RomFolderRef>> = _extraFolders.asStateFlow()
+
+    private fun loadExtraFolders(): List<RomFolderRef> =
+        prefs.getString("rom_folders", "").orEmpty().split("\n").filter { it.isNotBlank() }.map {
+            RomFolderRef(it.substringBefore('\t'), it.substringAfter('\t', "").ifEmpty { null })
+        }
+
+    private fun saveExtraFolders(list: List<RomFolderRef>) {
+        _extraFolders.value = list
+        prefs.edit().putString("rom_folders", list.joinToString("\n") { "${it.tree}\t${it.system.orEmpty()}" }).apply()
+    }
+
+    /** Console devinée d'après le nom du dossier choisi. */
+    fun guessConsole(tree: Uri): String? =
+        RomSystems.ofFolder(romFolderName(tree.toString()).substringAfterLast('/'))?.key
+
+    /** `system` null : la console est reconnue d'après les sous-dossiers. */
+    fun addExtraFolder(uri: Uri, system: String?) {
+        runCatching {
+            app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        saveExtraFolders(_extraFolders.value.filter { it.tree != uri.toString() } + RomFolderRef(uri.toString(), system))
+        rescanExtraFolders(announce = true)
+    }
+
+    fun removeExtraFolder(tree: String) {
+        saveExtraFolders(_extraFolders.value.filter { it.tree != tree })
+        rescanExtraFolders(announce = false)
+    }
+
+    private var folderJob: Job? = null
+
+    private fun rescanExtraFolders(announce: Boolean) {
+        folderJob?.cancel()
+        folderJob = scope.launch {
+            if (announce) _romMessage.value = "Lecture du dossier…"
+            var failed = false
+            val found = withContext(Dispatchers.IO) {
+                _extraFolders.value.flatMap { f ->
+                    runCatching { RomScanner.scanFolder(app, Uri.parse(f.tree), f.system) {} }
+                        .getOrElse { failed = true; emptyList() }
+                }
+            }
+            ensureActive()
+            _folderRoms.value = found
+            saveRoms(found, folderRomsFile)
+            publishRoms()
+            if (announce) _romMessage.value = when {
+                failed -> "Un dossier est illisible"
+                found.isEmpty() -> "Aucune ROM compatible dans ce dossier"
+                else -> "${found.size} ROM(s) dans tes dossiers"
+            }
+        }
+    }
+
+    /** Console d'un élément (null pour une application). */
+    fun systemOf(id: String): String? =
+        if (id.startsWith("rom:")) allRoms().firstOrNull { "rom:${it.id}" == id }?.system else null
+
+    // Case de l'accueil en cours de déplacement
+    private val _movingId = MutableStateFlow<String?>(null)
+    val movingId: StateFlow<String?> = _movingId.asStateFlow()
+
+    fun startMoving(id: String) {
+        _movingId.value = id
+        _romMessage.value = "Déplace avec la croix, puis A (ou touche une case). B annule."
+    }
+
+    fun stopMoving() {
+        _movingId.value = null
+        _romMessage.value = ""
+    }
 
     fun isManualRom(item: AppItem): Boolean = _manualRoms.value.any { "rom:${it.id}" == item.pkg }
 
@@ -216,6 +298,119 @@ object HomeState {
         saveRoms(_manualRoms.value, manualFile)
         UserImages.clear(item.pkg)
         scope.launch { publishRoms() }
+    }
+
+    // ---------------------------------------------------------------- nom, description, sources
+
+    private val meta: SharedPreferences get() = app.getSharedPreferences("meta", Context.MODE_PRIVATE)
+
+    private fun customName(id: String): String? = meta.getString("name_$id", null)?.takeIf { it.isNotBlank() }
+
+    /** La description écrite par l'utilisateur passe avant celle trouvée en ligne. */
+    private fun descriptionOf(id: String): String =
+        meta.getString("desc_$id", null)?.takeIf { it.isNotBlank() } ?: meta.getString("web_$id", "").orEmpty()
+
+    /** Image trouvée en ligne ("hero" ou "logo"), rangée avec les jaquettes. */
+    private fun scraped(coverKey: String, slot: String): String? =
+        File(coversDir, "$coverKey.$slot.img").takeIf { it.exists() }?.path
+
+    private fun coverKeyOf(id: String): String =
+        if (id.startsWith("rom:")) "rom_" + id.removePrefix("rom:") else id
+
+    /** Nom affiché dans l'application (le fichier n'est pas renommé). Vide : nom d'origine. */
+    fun rename(id: String, name: String) {
+        meta.edit().putString("name_$id", name.trim().take(80)).apply()
+        reload()
+    }
+
+    fun setDescription(id: String, text: String) {
+        meta.edit().putString("desc_$id", text.trim().take(1500)).apply()
+        reload()
+    }
+
+    private val _source = MutableStateFlow(ScrapeSource.AUTO)
+    val scrapeSource: StateFlow<ScrapeSource> = _source.asStateFlow()
+
+    private val _sgdbKey = MutableStateFlow("")
+    val sgdbKey: StateFlow<String> = _sgdbKey.asStateFlow()
+
+    fun cycleScrapeSource() {
+        val next = ScrapeSource.entries[(_source.value.ordinal + 1) % ScrapeSource.entries.size]
+        _source.value = next
+        prefs.edit().putString("scrape_source", next.name).remove("scrape_miss").apply()
+    }
+
+    fun setSgdbKey(key: String) {
+        _sgdbKey.value = key.trim()
+        prefs.edit().putString("sgdb_key", key.trim()).remove("scrape_miss").apply()
+    }
+
+    /** Cherche images et description pour un jeu et les enregistre. Vrai si quelque chose a été trouvé. */
+    private suspend fun scrapeOne(id: String, name: String): Boolean {
+        val source = _source.value
+        val creds = _creds.value
+        val system = if (id.startsWith("rom:")) {
+            allRoms().firstOrNull { "rom:${it.id}" == id }?.system
+        } else null
+        var failure: Exception? = null
+        // Une source en panne n'empêche pas d'essayer les suivantes
+        fun attempt(block: () -> Found): Found = try {
+            block()
+        } catch (e: ScraperFatal) {
+            if (source != ScrapeSource.AUTO) throw e
+            failure = e
+            Found()
+        } catch (e: Exception) {
+            failure = e
+            Found()
+        }
+        return withContext(Dispatchers.IO) {
+            var found = Found()
+            fun wants(s: ScrapeSource) = source == s || source == ScrapeSource.AUTO
+            if (wants(ScrapeSource.LIBRETRO)) found += attempt { Online.libretro(system, name) }
+            if (wants(ScrapeSource.STEAMGRID) && (found.cover == null || found.hero == null || found.logo == null)) {
+                found += attempt { Online.steamGrid(name, _sgdbKey.value) }
+            }
+            if (wants(ScrapeSource.SCREENSCRAPER) && found.cover == null && creds.hasDev) {
+                found += attempt { Found(cover = Scraper.fetchCover(name, creds)) }
+            }
+            val text = try {
+                Online.description(name)
+            } catch (e: Exception) {
+                failure = e
+                null
+            }
+            coversDir.mkdirs()
+            val key = coverKeyOf(id)
+            found.cover?.let { File(coversDir, "$key.img").writeBytes(it) }
+            found.hero?.let { File(coversDir, "$key.hero.img").writeBytes(it) }
+            found.logo?.let { File(coversDir, "$key.logo.img").writeBytes(it) }
+            if (text != null) meta.edit().putString("web_$id", text).apply()
+            val ok = !found.isEmpty || text != null
+            if (!ok) failure?.let { throw it }
+            romCovers.remove(key)
+            coverCache.remove(key)
+            ok
+        }
+    }
+
+    /** « Chercher sur internet » depuis le menu d'un seul jeu. */
+    fun scrapeItem(item: AppItem) {
+        if (scrapeJob?.isActive == true) return
+        scrapeJob = scope.launch {
+            _scrape.value = ScrapeState(running = true, total = 1)
+            val message = try {
+                if (scrapeOne(item.pkg, item.label)) "« ${item.label} » : mis à jour"
+                else "Rien trouvé pour « ${item.label} ». Essaie de le renommer avec le titre exact."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Recherche impossible : ${e.message ?: "réseau indisponible"}"
+            }
+            folderIcons.clear()
+            reload()
+            _scrape.value = ScrapeState(message = message)
+        }
     }
 
     /** Une image personnelle a été ajoutée ou retirée : on reconstruit les listes. */
@@ -517,10 +712,10 @@ object HomeState {
 
         _romFolders.value = out
         // Dossier ouvert qui n'existe plus (plus aucune ROM) : retour à la racine
-        _openFolder.value?.let { k -> if (out.none { it.pkg == "folder:$k" }) _openFolder.value = null }
+        _openFolder.value?.let { k -> if (k != "apps" && out.none { it.pkg == "folder:$k" }) _openFolder.value = null }
         // Le dossier sélectionné doit refléter la nouvelle icône
         _selected.value = _selected.value?.let { sel ->
-            if (sel.pkg.startsWith("folder:")) out.firstOrNull { it.pkg == sel.pkg } else sel
+            if (sel.pkg.startsWith("folder:") && sel.pkg != "folder:apps") out.firstOrNull { it.pkg == sel.pkg } else sel
         }
     }
 
@@ -542,7 +737,8 @@ object HomeState {
                 val key = "rom_${r.id}"
                 val emu = emus.getOrPut(r.system) { emulatorFor(r.system) }
                 AppItem(
-                    label = r.name,
+                    label = customName("rom:${r.id}") ?: r.name,
+                    desc = descriptionOf("rom:${r.id}"),
                     pkg = "rom:${r.id}",
                     icon = placeholder(sys, emu),
                     isGame = true,
@@ -550,8 +746,8 @@ object HomeState {
                     fav = "rom:${r.id}" in favs,
                     inGames = "rom:${r.id}" in games,
                     tile = UserImages.path(images, "rom:${r.id}", UserImages.TILE)?.let { UserImages.load(it, 320) },
-                    hero = UserImages.path(images, "rom:${r.id}", UserImages.HERO),
-                    logo = UserImages.path(images, "rom:${r.id}", UserImages.LOGO),
+                    hero = UserImages.path(images, "rom:${r.id}", UserImages.HERO) ?: scraped(key, "hero"),
+                    logo = UserImages.path(images, "rom:${r.id}", UserImages.LOGO) ?: scraped(key, "logo"),
                     coverKey = key.takeIf { File(coversDir, "$it.img").exists() },
                 )
             }
@@ -720,6 +916,7 @@ object HomeState {
 
     /** `auto` : scan lancé tout seul, donc silencieux (aucune fenêtre, messages réduits). */
     fun scanRoms(auto: Boolean = false) {
+        if (_extraFolders.value.isNotEmpty()) rescanExtraFolders(announce = false)
         val tree = prefs.getString("rom_tree", null)
         if (tree.isNullOrBlank()) {
             if (!auto) _romMessage.value = "Choisis d'abord un dossier de ROMs, ou lance la recherche partout"
@@ -793,41 +990,35 @@ object HomeState {
             scrapeJob?.cancel()
             return
         }
-        val creds = _creds.value
-        if (!creds.hasDev) {
+        if (_source.value == ScrapeSource.STEAMGRID && _sgdbKey.value.isBlank()) {
+            _scrape.value = ScrapeState(message = "Saisis d'abord ta clé SteamGridDB (Réglages)")
+            return
+        }
+        if (_source.value == ScrapeSource.SCREENSCRAPER && !_creds.value.hasDev) {
             _scrape.value = ScrapeState(message = "Saisis d'abord les identifiants ScreenScraper")
             return
         }
         scrapeJob = scope.launch {
-            val misses = prefs.getStringSet("scrape_miss", emptySet()).orEmpty().toMutableSet()
-            // Jeux Android sans jaquette + ROMs sans jaquette (ni les unes ni les autres si déjà introuvables)
-            val todo = _apps.value
-                .filter { it.isGame && it.system == null && it.cover == null && it.pkg !in misses }
-                .map { ScrapeJob(it.pkg, it.pkg, it.label) } +
-                _romItems.value
-                    .filter { it.coverKey == null && it.pkg !in misses }
-                    .map { ScrapeJob(it.pkg, "rom_" + it.pkg.removePrefix("rom:"), it.label) }
+            val done = prefs.getStringSet("scrape_miss", emptySet()).orEmpty().toMutableSet()
+            // Jeux et ROMs à qui il manque la jaquette ou la description, pas encore traités
+            val todo = (_apps.value.filter { it.isGame && it.system == null } + _romItems.value)
+                .filter { it.pkg !in done }
+                .filter { (it.cover == null && it.coverKey == null) || it.desc.isEmpty() }
             if (todo.isEmpty()) {
-                _scrape.value = ScrapeState(message = "Rien à scraper : tous les jeux ont une jaquette ou sont introuvables")
+                _scrape.value = ScrapeState(message = "Rien de nouveau à chercher")
                 return@launch
             }
             var found = 0
             var failures = 0
-            var done = 0
+            var count = 0
             _scrape.value = ScrapeState(running = true, total = todo.size)
             try {
                 for (item in todo) {
                     ensureActive()
                     try {
-                        val bytes = withContext(Dispatchers.IO) { Scraper.fetchCover(item.name, creds) }
+                        if (scrapeOne(item.pkg, item.label)) found++
+                        done.add(item.pkg)
                         failures = 0
-                        if (bytes != null) {
-                            coversDir.mkdirs()
-                            File(coversDir, "${item.coverKey}.img").writeBytes(bytes)
-                            found++
-                        } else {
-                            misses.add(item.missKey)
-                        }
                     } catch (e: ScraperFatal) {
                         throw e
                     } catch (e: CancellationException) {
@@ -836,28 +1027,26 @@ object HomeState {
                         failures++
                         if (failures >= 3) throw ScraperFatal("Réseau indisponible ?")
                     }
-                    done++
-                    _scrape.value = ScrapeState(running = true, done = done, total = todo.size, found = found)
-                    delay(1200) // ScreenScraper limite fortement le rythme des requêtes
+                    count++
+                    _scrape.value = ScrapeState(running = true, done = count, total = todo.size, found = found)
+                    delay(1200) // on ménage les serveurs
                 }
-                _scrape.value = ScrapeState(done = done, total = todo.size, found = found,
-                    message = "Terminé : $found jaquette(s) trouvée(s) sur ${todo.size}")
+                _scrape.value = ScrapeState(done = count, total = todo.size, found = found,
+                    message = "Terminé : $found jeu(x) complété(s) sur ${todo.size}")
             } catch (e: ScraperFatal) {
-                _scrape.value = ScrapeState(done = done, total = todo.size, found = found,
+                _scrape.value = ScrapeState(done = count, total = todo.size, found = found,
                     message = "Arrêté : ${e.message}")
             } catch (e: CancellationException) {
-                _scrape.value = ScrapeState(done = done, total = todo.size, found = found, message = "Scraping interrompu")
+                _scrape.value = ScrapeState(done = count, total = todo.size, found = found, message = "Recherche interrompue")
                 throw e
             } finally {
-                prefs.edit().putStringSet("scrape_miss", misses).apply()
+                prefs.edit().putStringSet("scrape_miss", done).apply()
+                folderIcons.clear()
                 reload()
-                publishRoms()
             }
         }
     }
 
-    /** Une jaquette à chercher : clé des « introuvables », nom du fichier image, nom du jeu. */
-    private class ScrapeJob(val missKey: String, val coverKey: String, val name: String)
 
     /** Supprime toutes les jaquettes téléchargées. */
     fun clearCovers() {
@@ -865,7 +1054,8 @@ object HomeState {
         coverCache.clear()
         romCovers.evictAll()
         prefs.edit().remove("scrape_miss").apply()
-        _scrape.value = ScrapeState(message = "Jaquettes supprimées")
+        meta.edit().apply { meta.all.keys.filter { it.startsWith("web_") }.forEach { remove(it) } }.apply()
+        _scrape.value = ScrapeState(message = "Images et descriptions trouvées en ligne supprimées")
         scope.launch {
             coversDir.listFiles()?.forEach { it.delete() }
             reload()
@@ -982,6 +1172,7 @@ object HomeState {
         if (::app.isInitialized) return
         app = context.applicationContext
         UserImages.init(app)
+        HomeLayout.init(app)
         MyThemes.init(app)
         prefs = app.getSharedPreferences("home", Context.MODE_PRIVATE)
         _gameOnTop.value = prefs.getBoolean("game_on_top", true)
@@ -995,6 +1186,9 @@ object HomeState {
             userId = prefs.getString("ss_user", "").orEmpty(),
             userPassword = prefs.getString("ss_userpwd", "").orEmpty(),
         )
+        _sgdbKey.value = prefs.getString("sgdb_key", "").orEmpty()
+        _source.value = ScrapeSource.entries.firstOrNull { it.name == prefs.getString("scrape_source", null) }
+            ?: ScrapeSource.AUTO
         _hiddenCount.value = prefs.getStringSet("hidden", emptySet()).orEmpty().size
         prefs.getString("themes_cache", null)?.let { Themes.setRemote(Themes.parse(it)) }
         _themeName.value = prefs.getString("theme_name", "Nuit") ?: "Nuit"
@@ -1008,6 +1202,8 @@ object HomeState {
         scope.launch {
             _romList.value = loadRoms()
             _manualRoms.value = loadRoms(manualFile)
+            _folderRoms.value = loadRoms(folderRomsFile)
+            _extraFolders.value = loadExtraFolders()
             publishRoms()
             autoScanRoms()
         }
@@ -1054,7 +1250,8 @@ object HomeState {
                     val pkg = ri.activityInfo.packageName
                     val system = Emulators.detect(pkg, label)
                     AppItem(
-                        label = label,
+                        label = customName(pkg) ?: label,
+                        desc = descriptionOf(pkg),
                         pkg = pkg,
                         icon = ri.loadIcon(pm).toBitmap(160, 160).asImageBitmap(),
                         isGame = isGame(ri.activityInfo.applicationInfo, system, forceGame, forceApp),
@@ -1063,8 +1260,8 @@ object HomeState {
                         cover = loadCover(pkg),
                         inGames = pkg in forceGame,
                         tile = UserImages.path(images, pkg, UserImages.TILE)?.let { UserImages.load(it, 320) },
-                        hero = UserImages.path(images, pkg, UserImages.HERO),
-                        logo = UserImages.path(images, pkg, UserImages.LOGO),
+                        hero = UserImages.path(images, pkg, UserImages.HERO) ?: scraped(pkg, "hero"),
+                        logo = UserImages.path(images, pkg, UserImages.LOGO) ?: scraped(pkg, "logo"),
                     )
                 }
                 .sortedWith(compareByDescending<AppItem> { it.fav }.thenBy { it.label.lowercase() })
@@ -1133,6 +1330,8 @@ object HomeState {
     }
 
     fun goHome() {
+        _openFolder.value = null
+        _movingId.value = null
         _homeTick.value = _homeTick.value + 1
         autoScanRoms()
     }
@@ -1168,7 +1367,7 @@ object HomeState {
         val top = otherDisplay(activity, currentDisplayId(activity)) ?: return
         val intent = Intent(activity, TopActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(top.displayId)
+        val options = ActivityOptions.makeCustomAnimation(activity, 0, 0).setLaunchDisplayId(top.displayId)
         runCatching { activity.startActivity(intent, options.toBundle()) }
     }
 

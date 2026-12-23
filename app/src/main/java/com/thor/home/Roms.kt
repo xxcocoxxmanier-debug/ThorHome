@@ -74,6 +74,9 @@ object RomSystems {
      * Devine la console d'un fichier : d'abord par le nom d'un dossier parent (ex. "psp/"),
      * sinon par une extension sans ambiguïté. Renvoie null si le fichier n'est pas une ROM.
      */
+    /** Console désignée par un nom de dossier ("psp", "gba"…), null si inconnu. */
+    fun ofFolder(name: String): RomSystem? = byFolder[name.lowercase()]
+
     fun detect(path: List<String>, fileName: String): RomSystem? {
         val ext = fileName.substringAfterLast('.', "").lowercase()
         if (ext.isEmpty()) return null
@@ -114,6 +117,14 @@ object RomScanner {
         val rootName = rootId.substringAfterLast(':').substringAfterLast('/')
         val rootPath = if (rootName.isBlank()) emptyList() else listOf(rootName)
         walk(ctx, tree, rootId, rootPath, 0, out, onProgress)
+        return uniqueIds(out)
+    }
+
+    /** Un dossier choisi pour une console précise : tous ses fichiers compatibles, sous-dossiers compris. */
+    fun scanFolder(ctx: Context, tree: Uri, system: String?, onProgress: (Int) -> Unit): List<RomItem> {
+        if (system == null) return scan(ctx, tree, onProgress)
+        val out = ArrayList<RomItem>()
+        walk(ctx, tree, DocumentsContract.getTreeDocumentId(tree), emptyList(), 0, out, onProgress, RomSystems.byKey[system])
         return uniqueIds(out)
     }
 
@@ -215,6 +226,7 @@ object RomScanner {
         depth: Int,
         out: MutableList<RomItem>,
         onProgress: (Int) -> Unit,
+        forced: RomSystem? = null,
     ) {
         if (depth > MAX_DEPTH || out.size >= MAX_ROMS) return
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
@@ -233,14 +245,15 @@ object RomScanner {
                 if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                     if (name.lowercase() !in skipDirs) dirs.add(id to name)
                 } else {
-                    val sys = RomSystems.detect(path, name) ?: continue
+                    val sys = if (forced == null) RomSystems.detect(path, name) ?: continue
+                    else forced.takeIf { name.substringAfterLast('.', "").lowercase() in it.exts } ?: continue
                     val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()
                     out.add(RomItem(uri.hashCode().toUInt().toString(16), RomNames.clean(name), uri, sys.key))
                     if (out.size % 25 == 0) onProgress(out.size)
                 }
             }
         }
-        for ((id, name) in dirs) walk(ctx, tree, id, path + name, depth + 1, out, onProgress)
+        for ((id, name) in dirs) walk(ctx, tree, id, path + name, depth + 1, out, onProgress, forced)
     }
 }
 
