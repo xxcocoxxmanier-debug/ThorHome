@@ -1,0 +1,46 @@
+[
+  {
+    "name": "Étagère néon",
+    "desc": "Rangée d'icônes, vagues violettes",
+    "bg": "#07040F", "bgDeep": "#2B0E55", "panel": "#1A0B33", "panelFocus": "#3F1A7A",
+    "accent": "#C78BFF", "muted": "#A99AC7", "text": "#FFFFFF",
+    "backdrop": "waves", "layout": "shelf", "tabs": "text", "corner": 16
+  },
+  {
+    "name": "Cartes sable",
+    "desc": "Cartes carrées sur fond clair",
+    "bg": "#F3EBDD", "bgDeep": "#E6D9C2", "panel": "#FFFFFF", "panelFocus": "#FFF4DE",
+    "accent": "#D9822B", "muted": "#8C7B63", "text": "#2E2616",
+    "backdrop": "none", "layout": "cards", "tabs": "text", "corner": 10
+  },
+  {
+    "name": "Cyber Rose",
+    "bg": "#0A0210", "bgDeep": "#2A0A3A", "panel": "#1E0A2E", "panelFocus": "#4A1A6A",
+    "accent": "#FF2E93", "muted": "#B58FC9", "text": "#FFFFFF", "orbs": true, "corner": 12
+  },
+  {
+    "name": "Glace",
+    "bg": "#07131F", "bgDeep": "#12324D", "panel": "#0F2538", "panelFocus": "#1F4D73",
+    "accent": "#9BE7FF", "muted": "#8EB3C9", "text": "#F2FBFF", "orbs": true, "corner": 22
+  },
+  {
+    "name": "Matcha",
+    "bg": "#10150C", "bgDeep": "#243318", "panel": "#1A2412", "panelFocus": "#33481F",
+    "accent": "#B6E36B", "muted": "#A5B590", "text": "#F4FBE8", "orbs": false, "corner": 16
+  },
+  {
+    "name": "Rétro GB",
+    "bg": "#0F380F", "bgDeep": "#0F380F", "panel": "#306230", "panelFocus": "#8BAC0F",
+    "accent": "#9BBC0F", "muted": "#8BAC0F", "text": "#E0F8D0", "orbs": false, "corner": 2
+  },
+  {
+    "name": "Crépuscule",
+    "bg": "#120A1E", "bgDeep": "#3D1F5C", "panel": "#251338", "panelFocus": "#4F2A78",
+    "accent": "#FFB86B", "muted": "#C3A8DB", "text": "#FFFFFF", "orbs": true, "corner": 20
+  },
+  {
+    "name": "Blanc pur",
+    "bg": "#FFFFFF", "bgDeep": "#EEF1F6", "panel": "#F5F7FB", "panelFocus": "#DDE6FF",
+    "accent": "#1F6BFF", "muted": "#6A7385", "text": "#10131C", "orbs": false, "corner": 24
+  }
+]
