@@ -167,6 +167,7 @@ fun BottomScreen() {
         romItems.count { it.coverKey == null }
 
     val palette = LocalPalette.current
+    val myThemes by MyThemes.list.collectAsStateWithLifecycle()
     val allThemes = remember(remoteThemes, myThemes) { Themes.all() }
     val catalogUrl by HomeState.catalogUrl.collectAsStateWithLifecycle()
     val themeMessage by HomeState.themeMessage.collectAsStateWithLifecycle()
@@ -174,7 +175,6 @@ fun BottomScreen() {
     var showCatalog by remember { mutableStateOf(false) }
 
     // Catégories de la boutique (L2 / R2)
-    val myThemes by MyThemes.list.collectAsStateWithLifecycle()
     val themeCats = listOf("Tous", "Animés", "Consoles", "Clairs", "Sombres", "Mes thèmes")
     var themeCat by rememberSaveable { mutableIntStateOf(0) }
     val shownThemes = allThemes.filter { t ->
