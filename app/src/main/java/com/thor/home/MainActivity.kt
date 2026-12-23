@@ -2,6 +2,7 @@ package com.thor.home
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,6 +29,16 @@ class MainActivity : ComponentActivity() {
         // Bouton Home pressé : retour à l'onglet Jeux
         HomeState.goHome()
         if (HomeState.homeBringsTop.value) HomeState.startTopScreen(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        claimGamepad()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        wakeGamepad(event)
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

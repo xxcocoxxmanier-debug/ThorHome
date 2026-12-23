@@ -5,6 +5,14 @@ Launcher Android (Kotlin + Jetpack Compose) pensé pour transformer la AYN Thor 
 - **Écran du bas** : l'interface (onglets Jeux / Apps / Réglages), entièrement jouable à la manette.
 - **Écran du haut** : vitrine du jeu sélectionné + derniers jeux lancés. Les jeux se lancent sur cet écran.
 
+## Nouveautés 6.0
+
+- **Manette** : l'écran vitrine ne prend plus les boutons, ils vont à l'interface.
+- **Onglet Jeux vide au départ** : la tuile ➕ ouvre la liste des applications à afficher.
+- **Ajouter une ROM** : tuile ➕ de l'onglet ROMs.
+- **Images personnelles** (X ou appui long sur une tuile) : image de tuile, grande image et logo sur l'autre écran.
+- **Créer son thème** (Boutique) : image de fond, style de console, couleur. X sur un thème personnel pour le modifier.
+
 ## Rôle des écrans
 
 Le **plus petit écran** reçoit l'interface (jeux, apps, boutique, réglages) et le **plus grand** reçoit la vitrine (jeu sélectionné, récents, heure) et les jeux. C'est déterminé par la taille des écrans, donc ça ne dépend pas de l'écran sur lequel Android ouvre le launcher.

@@ -1,6 +1,22 @@
 package com.thor.home
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.provider.Settings
 import android.net.Uri
@@ -54,6 +70,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -90,6 +107,23 @@ private enum class Tab(val label: String) {
     SETTINGS("Réglages"),
 }
 
+private const val ADD_GAME = "action:add_game"
+private const val ADD_ROM = "action:add_rom"
+
+private val plusIcon: ImageBitmap by lazy {
+    val bmp = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66808898 }
+    val canvas = Canvas(bmp)
+    canvas.drawCircle(96f, 96f, 88f, paint)
+    paint.color = -1
+    canvas.drawRoundRect(48f, 86f, 144f, 106f, 10f, 10f, paint)
+    canvas.drawRoundRect(86f, 48f, 106f, 144f, 10f, 10f, paint)
+    bmp.asImageBitmap()
+}
+
+private fun actionTile(id: String, label: String) =
+    AppItem(label = label, pkg = id, icon = plusIcon, isGame = false)
+
 private data class SettingEntry(val glyph: String, val label: String, val action: () -> Unit)
 
 private fun openSettings(ctx: Context, action: String) {
@@ -99,6 +133,7 @@ private fun openSettings(ctx: Context, action: String) {
 }
 
 /** Interface (petit écran) : onglets Jeux / Apps / Boutique / Réglages, jouable à la manette. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun BottomScreen() {
     val ctx = LocalContext.current
@@ -132,14 +167,15 @@ fun BottomScreen() {
         romItems.count { it.coverKey == null }
 
     val palette = LocalPalette.current
-    val allThemes = remember(remoteThemes) { Themes.all() }
+    val allThemes = remember(remoteThemes, myThemes) { Themes.all() }
     val catalogUrl by HomeState.catalogUrl.collectAsStateWithLifecycle()
     val themeMessage by HomeState.themeMessage.collectAsStateWithLifecycle()
     val hasCatalog = catalogUrl.isNotBlank()
     var showCatalog by remember { mutableStateOf(false) }
 
     // Catégories de la boutique (L2 / R2)
-    val themeCats = listOf("Tous", "Animés", "Consoles", "Clairs", "Sombres")
+    val myThemes by MyThemes.list.collectAsStateWithLifecycle()
+    val themeCats = listOf("Tous", "Animés", "Consoles", "Clairs", "Sombres", "Mes thèmes")
     var themeCat by rememberSaveable { mutableIntStateOf(0) }
     val shownThemes = allThemes.filter { t ->
         when (themeCat) {
@@ -147,6 +183,7 @@ fun BottomScreen() {
             2 -> t.name.startsWith("Style ")
             3 -> t.bg.luminance() > 0.5f
             4 -> t.bg.luminance() <= 0.5f
+            5 -> myThemes.any { it.name == t.name }
             else -> true
         }
     }
@@ -164,7 +201,9 @@ fun BottomScreen() {
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(tabIndex) { filterIndex = 0 }
     // (l'onglet ROMs n'a pas ce filtre : ses consoles sont des dossiers)
-    val systems = apps.filter { it.isGame }.mapNotNull { it.system }.distinct().sorted()
+    val games = (apps + romItems).filter { it.inGames }
+        .sortedWith(compareByDescending<AppItem> { it.fav }.thenBy { it.label.lowercase() })
+    val systems = games.mapNotNull { it.system }.distinct().sorted()
     val filters: List<String?> = listOf<String?>(null) + systems
     val filter = filters.getOrNull(filterIndex) // hors limite => null => tout afficher
     val hasFilter = tabs[tabIndex] == Tab.GAMES && filters.size > 1
@@ -176,18 +215,66 @@ fun BottomScreen() {
         }
     }
 
+    // La tuile « ➕ » (ajouter un jeu / une ROM) est toujours à la fin de sa liste
     val shown = when (tabs[tabIndex]) {
-        Tab.GAMES -> apps.filter { it.isGame && (filter == null || it.system == filter) }
-        Tab.APPS -> apps.filter { !it.isGame }
-        Tab.ROMS -> openFolder?.let { HomeState.folderContent(it, romItems) } ?: romFolders
+        Tab.GAMES -> games.filter { filter == null || it.system == filter } +
+            actionTile(ADD_GAME, "Ajouter des jeux")
+        Tab.APPS -> apps.filter { !it.inGames }
+        Tab.ROMS -> openFolder?.let { HomeState.folderContent(it, romItems) }
+            ?: (romFolders + actionTile(ADD_ROM, "Ajouter une ROM"))
         else -> emptyList()
     }
 
-    // Donne le focus à la première tuile quand on change d'onglet
+    // Fenêtres : choix des jeux, menu d'un élément, ajout d'une ROM, éditeur de thème
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    var optionsFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var newRom by rememberSaveable { mutableStateOf<String?>(null) }
+    var showEditor by rememberSaveable { mutableStateOf(false) }
+    var editorName by rememberSaveable { mutableStateOf<String?>(null) }
+    val romPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            val (name, system) = HomeState.describeRom(uri)
+            if (system != null) HomeState.addManualRom(uri, name, system) else newRom = uri.toString()
+        }
+    }
+    val openItem: (AppItem) -> Unit = { item ->
+        when (item.pkg) {
+            ADD_GAME -> showPicker = true
+            ADD_ROM -> runCatching { romPicker.launch(arrayOf("*/*")) }
+                .onFailure { HomeState.noteRomMessage("Aucun sélecteur de fichiers sur cet appareil") }
+            else -> HomeState.launch(ctx, item)
+        }
+    }
+    val openOptions: (AppItem) -> Unit = { item ->
+        if (!item.pkg.startsWith("action:")) optionsFor = item.pkg
+    }
+
+    // Donne le focus à la première tuile quand on change d'onglet, et le rend s'il a été perdu
     val firstFocus = remember(tabIndex, filter, openFolder) { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    val focusManager = LocalFocusManager.current
+    var hasFocus by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun focusFirst() {
+        inputMode.requestInputMode(InputMode.Keyboard)
+        runCatching { firstFocus.requestFocus() }
+        if (!hasFocus) focusManager.moveFocus(FocusDirection.Next)
+    }
     LaunchedEffect(tabIndex, filter, openFolder, shown.size) {
         delay(120)
-        runCatching { firstFocus.requestFocus() }
+        focusFirst()
+    }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) {
+        if (windowFocused) {
+            delay(150)
+            if (!hasFocus) focusFirst()
+        }
+    }
+    val currentFocusFirst by rememberUpdatedState<() -> Unit>({ focusFirst() })
+    DisposableEffect(Unit) {
+        HomeState.restoreFocus = { if (!hasFocus) scope.launch { currentFocusFirst() } }
+        onDispose { HomeState.restoreFocus = null }
     }
 
     val settings = listOf(
@@ -249,6 +336,7 @@ fun BottomScreen() {
         Modifier
             .fillMaxSize()
             .themedBackground()
+            .onFocusChanged { hasFocus = it.hasFocus }
             .onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown) {
                     when (e.key) {
@@ -453,8 +541,23 @@ fun BottomScreen() {
                                 onX = { showCatalog = true },
                             )
                         }
+                        item(key = "create") {
+                            Tile(
+                                label = "Créer mon thème",
+                                glyph = "🎨",
+                                icon = null,
+                                focusRequester = null,
+                                onFocus = { HomeState.select(null) },
+                                onClick = { editorName = null; showEditor = true },
+                                onX = null,
+                            )
+                        }
                         itemsIndexed(shownThemes, key = { _, t -> "t_" + t.name }) { _, t ->
                             ThemeCard(
+                                // X sur un thème personnel : le modifier ou le supprimer
+                                onX = if (myThemes.any { it.name == t.name }) {
+                                    { editorName = t.name; showEditor = true }
+                                } else null,
                                 p = t,
                                 active = t.name == themeName,
                                 focusRequester = null,
@@ -466,22 +569,22 @@ fun BottomScreen() {
                 }
 
                 else -> {
-                    if (shown.isEmpty()) {
+                    AppCollection(shown, palette.layout, tileSize, firstFocus, openItem, openOptions)
+                    val hint = when {
+                        tabs[tabIndex] == Tab.GAMES && games.isEmpty() ->
+                            "Ton onglet Jeux est vide : appuie sur ➕ pour choisir tes jeux.\nTu peux aussi ajouter une ROM depuis son menu (X)."
+                        tabs[tabIndex] == Tab.ROMS && romFolders.isEmpty() ->
+                            "➕ pour ajouter une ROM, ou Réglages ▸ Chercher mes ROMs partout."
+                        else -> ""
+                    }
+                    if (hint.isNotEmpty()) {
                         Text(
-                            text = when (tabs[tabIndex]) {
-                                Tab.GAMES -> "Aucun jeu détecté.\nDans l'onglet Apps, appuie sur X pour marquer une application comme jeu."
-                                Tab.ROMS -> "Aucune ROM.\nRéglages ▸ Chercher mes ROMs partout (ou Dossier de ROMs, puis Scanner). Les ROMs doivent être dans des dossiers nommés d'après la console (psp, gba, switch…)."
-                                else -> "Aucune application."
-                            },
-                            color = Muted,
-                            fontSize = 16.sp,
+                            text = hint,
+                            color = Txt,
+                            fontSize = 13.sp,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .width(360.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
                         )
-                    } else {
-                        AppCollection(shown, palette.layout, tileSize, firstFocus)
                     }
                 }
             }
@@ -531,14 +634,14 @@ fun BottomScreen() {
         Text(
             text = buildString {
                 when (tabs[tabIndex]) {
-                    Tab.STORE -> append("A appliquer le thème · L2/R2 catégorie · X adresse du catalogue · L1/R1 onglets")
+                    Tab.STORE -> append("A appliquer · X modifier mon thème · L2/R2 catégorie · L1/R1 onglets")
                     Tab.SETTINGS -> append("A changer   L1/R1 onglets")
                     Tab.ROMS -> append(
-                        if (openFolder == null) "A ouvrir le dossier · Y dernier jeu · L1/R1 onglets"
-                        else "A lancer · B retour · L2/R2 autre dossier · Select ★ · L1/R1 onglets"
+                        if (openFolder == null) "A ouvrir · X images · Y dernier jeu · L1/R1 onglets"
+                        else "A lancer · X options · B retour · L2/R2 autre dossier · L1/R1 onglets"
                     )
                     else -> {
-                        append("A lancer · X jeu/app · Y dernier jeu · Select ★ · Start masquer · L1/R1 onglets")
+                        append("A lancer · X ou appui long : options et images · Y dernier jeu · Select ★ · L1/R1 onglets")
                         if (hasFilter) {
                             append(" · L2/R2 console : ${filter ?: "Toutes"}")
                         }
@@ -553,6 +656,32 @@ fun BottomScreen() {
                 .padding(top = 8.dp),
             textAlign = TextAlign.Center,
         )
+    }
+
+    if (showPicker) {
+        AppPickerDialog(apps = apps, onDismiss = { showPicker = false })
+    }
+
+    optionsFor?.let { id ->
+        val item = (apps + romItems + romFolders).firstOrNull { it.pkg == id }
+        if (item != null) ItemOptionsDialog(item = item, onDismiss = { optionsFor = null })
+    }
+
+    newRom?.let { address ->
+        val uri = remember(address) { Uri.parse(address) }
+        val name = remember(address) { HomeState.describeRom(uri).first }
+        ConsoleDialog(
+            fileName = name,
+            onPick = {
+                HomeState.addManualRom(uri, name, it)
+                newRom = null
+            },
+            onDismiss = { newRom = null },
+        )
+    }
+
+    if (showEditor) {
+        ThemeEditorDialog(editing = editorName?.let { MyThemes.find(it) }, onDismiss = { showEditor = false })
     }
 
     if (showCatalog) {
@@ -589,8 +718,9 @@ private fun AppCollection(
     layout: ListLayout,
     tileSize: Int,
     firstFocus: FocusRequester,
+    onOpen: (AppItem) -> Unit,
+    onOptions: (AppItem) -> Unit,
 ) {
-    val ctx = LocalContext.current
     when (layout) {
         ListLayout.GRID -> LazyVerticalGrid(
             columns = GridCells.Adaptive(tileSize.dp),
@@ -603,10 +733,11 @@ private fun AppCollection(
                     glyph = null,
                     icon = item.rememberArt(),
                     focusRequester = if (i == 0) firstFocus else null,
-                    onFocus = { HomeState.select(item) },
-                    onClick = { HomeState.launch(ctx, item) },
-                    onX = { HomeState.toggleGame(item) },
+                    onFocus = { HomeState.select(item.takeIf { !it.pkg.startsWith("action:") }) },
+                    onClick = { onOpen(item) },
+                    onX = { onOptions(item) },
                     iconFraction = if (item.pkg.startsWith("folder:")) 0.78f else 0.58f,
+                    photo = item.tile,
                 )
             }
         }
@@ -622,11 +753,12 @@ private fun AppCollection(
                     glyph = null,
                     icon = item.rememberArt(),
                     focusRequester = if (i == 0) firstFocus else null,
-                    onFocus = { HomeState.select(item) },
-                    onClick = { HomeState.launch(ctx, item) },
-                    onX = { HomeState.toggleGame(item) },
+                    onFocus = { HomeState.select(item.takeIf { !it.pkg.startsWith("action:") }) },
+                    onClick = { onOpen(item) },
+                    onX = { onOptions(item) },
                     aspect = 1.45f,
                     iconFraction = if (item.pkg.startsWith("folder:")) 0.45f else 0.30f,
+                    photo = item.tile,
                 )
             }
         }
@@ -643,11 +775,12 @@ private fun AppCollection(
                             glyph = null,
                             icon = item.rememberArt(),
                             focusRequester = if (i == 0) firstFocus else null,
-                            onFocus = { HomeState.select(item) },
-                            onClick = { HomeState.launch(ctx, item) },
-                            onX = { HomeState.toggleGame(item) },
+                            onFocus = { HomeState.select(item.takeIf { !it.pkg.startsWith("action:") }) },
+                            onClick = { onOpen(item) },
+                            onX = { onOptions(item) },
                             aspect = 0.9f,
                             iconFraction = if (item.pkg.startsWith("folder:")) 0.85f else 0.62f,
+                            photo = item.tile,
                         )
                     }
                 }
@@ -664,9 +797,9 @@ private fun AppCollection(
                         label = if (item.fav) "★ ${item.label}" else item.label,
                         icon = item.rememberArt(),
                         focusRequester = if (i == 0) firstFocus else null,
-                        onFocus = { HomeState.select(item) },
-                        onClick = { HomeState.launch(ctx, item) },
-                        onX = { HomeState.toggleGame(item) },
+                        onFocus = { HomeState.select(item.takeIf { !it.pkg.startsWith("action:") }) },
+                        onClick = { onOpen(item) },
+                        onX = { onOptions(item) },
                     )
                 }
             }
@@ -675,6 +808,7 @@ private fun AppCollection(
 }
 
 /** Élément de la rangée "étagère" : l'icône sélectionnée grossit et son nom apparaît dessous. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShelfItem(
     label: String,
@@ -708,10 +842,13 @@ private fun ShelfItem(
                     else -> false
                 }
             }
-            .clickable {
-                if (sounds) view.playSoundEffect(SoundEffectConstants.CLICK)
-                onClick()
-            }
+            .combinedClickable(
+                onLongClick = onX,
+                onClick = {
+                    if (sounds) view.playSoundEffect(SoundEffectConstants.CLICK)
+                    onClick()
+                },
+            )
             .width(size + 18.dp)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -720,6 +857,7 @@ private fun ShelfItem(
             Image(
                 bitmap = icon,
                 contentDescription = null,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .size(size)
                     .shadow(if (focused) 22.dp else 0.dp, shape, ambientColor = Accent, spotColor = Accent)
@@ -911,6 +1049,7 @@ private fun ScraperDialog(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Tile(
     label: String,
@@ -922,6 +1061,7 @@ private fun Tile(
     onX: (() -> Unit)?,
     aspect: Float = 0.92f,
     iconFraction: Float = 0.58f,
+    photo: ImageBitmap? = null,
 ) {
     val view = LocalView.current
     val sounds by HomeState.sounds.collectAsStateWithLifecycle()
@@ -960,15 +1100,28 @@ private fun Tile(
                 if (focused) Accent else Txt.copy(alpha = 0.08f),
                 shape,
             )
-            .clickable {
-                if (sounds) view.playSoundEffect(SoundEffectConstants.CLICK)
-                onClick()
-            }
+            .combinedClickable(
+                onLongClick = onX,
+                onClick = {
+                    if (sounds) view.playSoundEffect(SoundEffectConstants.CLICK)
+                    onClick()
+                },
+            )
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (icon != null) {
+        if (photo != null) {
+            Image(
+                bitmap = photo,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape((LocalPalette.current.corner - 4).coerceAtLeast(2).dp)),
+            )
+        } else if (icon != null) {
             Image(
                 bitmap = icon,
                 contentDescription = null,
@@ -1000,6 +1153,7 @@ private fun ThemeCard(
     focusRequester: FocusRequester?,
     onFocus: () -> Unit,
     onClick: () -> Unit,
+    onX: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, label = "cardScale")
@@ -1013,7 +1167,12 @@ private fun ThemeCard(
                 if (it.isFocused) onFocus()
             }
             .onKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onClick(); true } else false
+                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (e.key) {
+                    Key.ButtonA -> { onClick(); true }
+                    Key.ButtonX -> if (onX != null) { onX(); true } else false
+                    else -> false
+                }
             }
             .scale(scale)
             .clip(shape)

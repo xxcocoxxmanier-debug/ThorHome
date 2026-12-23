@@ -1,6 +1,9 @@
 package com.thor.home
 
+import android.app.Activity
 import androidx.compose.foundation.Image
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +47,9 @@ fun RoleScreen() {
     val ctx = LocalContext.current
     val swap by HomeState.swapScreens.collectAsStateWithLifecycle()
     val isInterface = remember(swap) { HomeState.isInterfaceDisplay(ctx) }
+    LaunchedEffect(isInterface) {
+        (ctx as? Activity)?.setShowcaseWindow(!isInterface)
+    }
     if (isInterface) BottomScreen() else TopScreen()
 }
 
@@ -82,8 +88,18 @@ fun TopScreen() {
     Box(Modifier.fillMaxSize().themedBackground()) {
         val s = selected
         // Jaquette : déjà chargée pour une app, chargée à la demande pour une ROM
-        val sCover = s?.rememberCover()
-        if (s != null) {
+        val sCover = s?.tile ?: s?.rememberCover()
+        // Images personnelles : grande image et logo
+        val hero = rememberUserImage(s?.hero, 1920)
+        val logo = rememberUserImage(s?.logo, 900)
+        if (hero != null) {
+            Image(
+                bitmap = hero,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (s != null) {
             // Fond : la jaquette (ou l'icône) du jeu, énorme et floutée
             Image(
                 bitmap = sCover ?: s.icon,
@@ -116,7 +132,9 @@ fun TopScreen() {
         ) {
             if (s != null) {
                 val cover = sCover
-                if (cover != null) {
+                if (hero != null) {
+                    // La grande image suffit : pas de vignette par-dessus
+                } else if (cover != null) {
                     // Jaquette : on garde ses proportions (portrait en général)
                     val coverShape = RoundedCornerShape(14.dp)
                     Image(
@@ -148,14 +166,23 @@ fun TopScreen() {
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = (if (s.fav) "★ " else "") + s.label,
-                        color = Txt,
-                        fontSize = 44.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (logo != null) {
+                        Image(
+                            bitmap = logo,
+                            contentDescription = s.label,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.width(340.dp).height(150.dp),
+                        )
+                    } else {
+                        Text(
+                            text = (if (s.fav) "★ " else "") + s.label,
+                            color = Txt,
+                            fontSize = 44.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         text = s.system ?: if (s.isGame) "Jeu" else "Application",
                         color = Accent,
@@ -198,7 +225,7 @@ fun TopScreen() {
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Image(
-                                bitmap = it.icon,
+                                bitmap = it.tile ?: it.icon,
                                 contentDescription = it.label,
                                 modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)),
                             )

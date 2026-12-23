@@ -339,6 +339,7 @@ object RomLaunchers {
         val vol = id.substringBefore(':', "")
         val rel = id.substringAfter(':', "")
         if (vol.isEmpty() || rel.isEmpty()) return null
+        if (vol == "raw") return rel // dossier Téléchargements
         return if (vol == "primary") "/storage/emulated/0/$rel" else "/storage/$vol/$rel"
     }
 
@@ -421,4 +422,4 @@ fun AppItem.rememberCover(): ImageBitmap? {
 
 /** Image à afficher : la jaquette si on en a une, sinon l'icône. */
 @Composable
-fun AppItem.rememberArt(): ImageBitmap = rememberCover() ?: icon
+fun AppItem.rememberArt(): ImageBitmap = tile ?: rememberCover() ?: icon

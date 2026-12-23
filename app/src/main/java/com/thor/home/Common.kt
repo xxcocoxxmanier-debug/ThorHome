@@ -11,6 +11,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -75,6 +78,8 @@ data class Palette(
     val layout: ListLayout = ListLayout.GRID,
     val tabs: TabStyle = TabStyle.PILLS,
     val desc: String = "",
+    val image: String? = null,            // thème personnel : chemin de l'image de fond
+    val dim: Float = 0.4f,                // assombrissement de cette image
 )
 
 private fun pal(
@@ -346,7 +351,8 @@ object Themes {
 
     // Noms uniques obligatoires : ils servent de clés dans la grille de la boutique
     fun all(): List<Palette> =
-        (builtIn + _remote.value.filter { r -> builtIn.none { it.name == r.name } }).distinctBy { it.name }
+        (MyThemes.palettes() + builtIn + _remote.value.filter { r -> builtIn.none { it.name == r.name } })
+            .distinctBy { it.name }
 
     fun byName(name: String): Palette = all().firstOrNull { it.name == name } ?: builtIn[0]
 
@@ -419,7 +425,8 @@ val Txt: Color @Composable get() = LocalPalette.current.text
 fun ThorTheme(content: @Composable () -> Unit) {
     val name by HomeState.themeName.collectAsStateWithLifecycle()
     val remote by Themes.remote.collectAsStateWithLifecycle()
-    val palette = remember(name, remote) { Themes.byName(name) }
+    val mine by MyThemes.list.collectAsStateWithLifecycle()
+    val palette = remember(name, remote, mine) { Themes.byName(name) }
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(
             colorScheme = darkColorScheme(
@@ -450,9 +457,24 @@ fun Modifier.themedBackground(): Modifier {
             label = "time",
         )
     } else null
+    val picture = rememberUserImage(p.image, 1920)
     return this.drawBehind {
         val t = time?.value ?: 0.2f
         drawRect(Brush.verticalGradient(listOf(p.bg, p.bgDeep)))
+        if (picture != null) {
+            // Image recadrée pour remplir l'écran, sans la déformer
+            val k = maxOf(size.width / picture.width, size.height / picture.height)
+            val w = (picture.width * k).toInt()
+            val h = (picture.height * k).toInt()
+            clipRect {
+                drawImage(
+                    picture,
+                    dstOffset = IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()),
+                    dstSize = IntSize(w, h),
+                )
+            }
+            drawRect(Color.Black.copy(alpha = p.dim))
+        }
         when (p.backdrop) {
             Backdrop.NONE -> Unit
             Backdrop.ORBS -> drawOrbs(p.accent)

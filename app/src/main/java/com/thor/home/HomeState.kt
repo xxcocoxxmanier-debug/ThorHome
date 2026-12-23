@@ -22,6 +22,7 @@ import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.LruCache
 import android.view.Display
@@ -58,6 +59,10 @@ data class AppItem(
     val fav: Boolean = false, // favori : affiché en premier
     val cover: ImageBitmap? = null, // jaquette téléchargée par le scraper (apps : chargée d'avance)
     val coverKey: String? = null,   // ROMs : nom du fichier de jaquette, chargée à la demande
+    val inGames: Boolean = false,   // choisi par l'utilisateur pour l'onglet Jeux
+    val tile: ImageBitmap? = null,  // image personnelle de la tuile
+    val hero: String? = null,       // chemin : image personnelle en grand sur l'autre écran
+    val logo: String? = null,       // chemin : logo personnel sur l'autre écran
 ) {
     /** Image à afficher : la jaquette si on en a une, sinon l'icône de l'appli. */
     val art: ImageBitmap get() = cover ?: icon
@@ -169,6 +174,59 @@ object HomeState {
     private val _romItems = MutableStateFlow<List<AppItem>>(emptyList())
     /** Les ROMs sous forme d'éléments d'affichage (mêmes tuiles que les jeux). */
     val romItems: StateFlow<List<AppItem>> = _romItems.asStateFlow()
+
+    // ROMs ajoutées une par une : gardées à part pour qu'un nouveau scan ne les efface pas
+    private val _manualRoms = MutableStateFlow<List<RomItem>>(emptyList())
+    private val manualFile: File get() = File(app.filesDir, "manual_roms.json")
+
+    private fun allRoms(): List<RomItem> =
+        (_romList.value + _manualRoms.value).distinctBy { it.uri }
+
+    fun isManualRom(item: AppItem): Boolean = _manualRoms.value.any { "rom:${it.id}" == item.pkg }
+
+    /** Nom du fichier choisi et console devinée (null s'il faut la demander). */
+    fun describeRom(uri: Uri): Pair<String, String?> {
+        val name = runCatching {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "rom"
+        val folders = RomLaunchers.realPath(uri)?.split('/')?.dropLast(1).orEmpty()
+        return name to RomSystems.detect(folders, name)?.key
+    }
+
+    fun addManualRom(uri: Uri, fileName: String, system: String) {
+        runCatching {
+            app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (allRoms().any { it.uri == uri.toString() }) {
+            _romMessage.value = "Cette ROM est déjà dans la liste"
+            return
+        }
+        val name = RomNames.clean(fileName)
+        val rom = RomItem("m" + Integer.toHexString(uri.toString().hashCode()), name, uri.toString(), system)
+        _manualRoms.value = _manualRoms.value + rom
+        saveRoms(_manualRoms.value, manualFile)
+        _romMessage.value = "« $name » ajoutée (${RomSystems.byKey[system]?.label ?: system})"
+        scope.launch { publishRoms() }
+    }
+
+    fun removeManualRom(item: AppItem) {
+        _manualRoms.value = _manualRoms.value.filter { "rom:${it.id}" != item.pkg }
+        saveRoms(_manualRoms.value, manualFile)
+        UserImages.clear(item.pkg)
+        scope.launch { publishRoms() }
+    }
+
+    /** Une image personnelle a été ajoutée ou retirée : on reconstruit les listes. */
+    fun imagesChanged() {
+        folderIcons.clear()
+        reload()
+    }
+
+    /** Posé par l'interface : remet le curseur manette sur une tuile. */
+    @Volatile
+    var restoreFocus: (() -> Unit)? = null
 
     /** Derniers lancements, applications et ROMs confondues (déclaré ici car il lit `_romItems`). */
     val recentItems: StateFlow<List<AppItem>> =
@@ -435,7 +493,16 @@ object HomeState {
                 folderIcon(hue, sigle, list.size, emu, covers)
             }
             val sub = "${list.size} jeu${if (list.size > 1) "x" else ""}" + (emu?.let { " · " + appLabel(it) } ?: "")
-            out.add(AppItem(label = title, pkg = "folder:$key", icon = icon, isGame = true, system = sub))
+            val images = UserImages.index()
+            val id = "folder:$key"
+            out.add(
+                AppItem(
+                    label = title, pkg = id, icon = icon, isGame = true, system = sub,
+                    tile = UserImages.path(images, id, UserImages.TILE)?.let { UserImages.load(it, 320) },
+                    hero = UserImages.path(images, id, UserImages.HERO),
+                    logo = UserImages.path(images, id, UserImages.LOGO),
+                )
+            )
         }
 
         add("fav", "Favoris", "★", 45f, folderContent("fav", items), null)
@@ -467,7 +534,9 @@ object HomeState {
     private fun publishRoms() {
         val favs = prefs.getStringSet("fav", emptySet()).orEmpty()
         val emus = HashMap<String, String?>()
-        _romItems.value = _romList.value
+        val games = prefs.getStringSet("force_game", emptySet()).orEmpty()
+        val images = UserImages.index()
+        _romItems.value = allRoms()
             .map { r ->
                 val sys = RomSystems.byKey[r.system]
                 val key = "rom_${r.id}"
@@ -479,6 +548,10 @@ object HomeState {
                     isGame = true,
                     system = sys?.label,
                     fav = "rom:${r.id}" in favs,
+                    inGames = "rom:${r.id}" in games,
+                    tile = UserImages.path(images, "rom:${r.id}", UserImages.TILE)?.let { UserImages.load(it, 320) },
+                    hero = UserImages.path(images, "rom:${r.id}", UserImages.HERO),
+                    logo = UserImages.path(images, "rom:${r.id}", UserImages.LOGO),
                     coverKey = key.takeIf { File(coversDir, "$it.img").exists() },
                 )
             }
@@ -500,17 +573,17 @@ object HomeState {
 
     private val romsFile: File get() = File(app.filesDir, "roms.json")
 
-    private fun saveRoms(list: List<RomItem>) {
+    private fun saveRoms(list: List<RomItem>, file: File = romsFile) {
         val arr = JSONArray()
         list.forEach {
             arr.put(JSONObject().put("id", it.id).put("name", it.name).put("uri", it.uri).put("sys", it.system))
         }
-        runCatching { romsFile.writeText(arr.toString()) }
+        runCatching { file.writeText(arr.toString()) }
     }
 
-    private fun loadRoms(): List<RomItem> = runCatching {
-        if (!romsFile.exists()) return emptyList()
-        val arr = JSONArray(romsFile.readText())
+    private fun loadRoms(file: File = romsFile): List<RomItem> = runCatching {
+        if (!file.exists()) return emptyList()
+        val arr = JSONArray(file.readText())
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             RomItem(o.getString("id"), o.getString("name"), o.getString("uri"), o.getString("sys"))
@@ -527,7 +600,7 @@ object HomeState {
 
     /** Consoles qui ont au moins une ROM dans la bibliothèque, dans l'ordre habituel. */
     fun romSystemsPresent(): List<RomSystem> {
-        val present = _romList.value.map { it.system }.toSet()
+        val present = allRoms().map { it.system }.toSet()
         return RomSystems.all.filter { it.key in present }
     }
 
@@ -690,7 +763,7 @@ object HomeState {
 
     private fun launchRom(ctx: Context, item: AppItem) {
         val id = item.pkg.removePrefix("rom:")
-        val rom = _romList.value.firstOrNull { it.id == id } ?: return
+        val rom = allRoms().firstOrNull { it.id == id } ?: return
         val plan = RomLaunchers.plan(rom, installed, emulatorChoice(rom.system))
         val intent = plan.intent
         if (intent == null) {
@@ -908,6 +981,8 @@ object HomeState {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
+        UserImages.init(app)
+        MyThemes.init(app)
         prefs = app.getSharedPreferences("home", Context.MODE_PRIVATE)
         _gameOnTop.value = prefs.getBoolean("game_on_top", true)
         _homeBringsTop.value = prefs.getBoolean("home_brings_top", true)
@@ -932,6 +1007,7 @@ object HomeState {
         _romFolder.value = prefs.getString("rom_tree", "").orEmpty()
         scope.launch {
             _romList.value = loadRoms()
+            _manualRoms.value = loadRoms(manualFile)
             publishRoms()
             autoScanRoms()
         }
@@ -961,6 +1037,7 @@ object HomeState {
             val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val forceGame = prefs.getStringSet("force_game", emptySet()).orEmpty()
             val forceApp = prefs.getStringSet("force_app", emptySet()).orEmpty()
+            val images = UserImages.index()
             val favs = prefs.getStringSet("fav", emptySet()).orEmpty()
             val hidden = prefs.getStringSet("hidden", emptySet()).orEmpty()
 
@@ -984,6 +1061,10 @@ object HomeState {
                         system = system,
                         fav = pkg in favs,
                         cover = loadCover(pkg),
+                        inGames = pkg in forceGame,
+                        tile = UserImages.path(images, pkg, UserImages.TILE)?.let { UserImages.load(it, 320) },
+                        hero = UserImages.path(images, pkg, UserImages.HERO),
+                        logo = UserImages.path(images, pkg, UserImages.LOGO),
                     )
                 }
                 .sortedWith(compareByDescending<AppItem> { it.fav }.thenBy { it.label.lowercase() })
@@ -1015,18 +1096,15 @@ object HomeState {
             (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
     }
 
-    /** Bascule une application entre l'onglet "Jeux" et l'onglet "Apps". */
+    /** Ajoute / retire une application ou une ROM de l'onglet "Jeux". */
     fun toggleGame(item: AppItem) {
-        if (item.pkg.startsWith("rom:") || item.pkg.startsWith("folder:")) return // toujours des jeux
-        val on = prefs.getStringSet("force_game", emptySet()).orEmpty().toMutableSet()
+        if (item.pkg.startsWith("folder:")) return
+        val games = prefs.getStringSet("force_game", emptySet()).orEmpty().toMutableSet()
         val off = prefs.getStringSet("force_app", emptySet()).orEmpty().toMutableSet()
-        if (item.isGame) {
-            on.remove(item.pkg); off.add(item.pkg)
-        } else {
-            off.remove(item.pkg); on.add(item.pkg)
-        }
-        prefs.edit().putStringSet("force_game", on).putStringSet("force_app", off).apply()
-        reload()
+        if (!games.add(item.pkg)) games.remove(item.pkg)
+        off.remove(item.pkg)
+        prefs.edit().putStringSet("force_game", games).putStringSet("force_app", off).apply()
+        if (item.pkg.startsWith("rom:")) scope.launch { publishRoms() } else reload()
     }
 
     /** Ajoute / retire un favori (les favoris passent en tête de liste). */
