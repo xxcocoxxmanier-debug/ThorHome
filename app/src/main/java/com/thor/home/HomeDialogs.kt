@@ -232,10 +232,21 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
     val key by HomeState.sgdbKey.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf(item.label) }
     var query by rememberSaveable { mutableStateOf(item.label) }
+    val creds by HomeState.scraperCreds.collectAsStateWithLifecycle()
     var status by remember { mutableStateOf("") }
     val results by produceState<List<Candidate>?>(null, query) {
         value = null
-        value = withContext(Dispatchers.IO) { Online.candidates(HomeState.systemOf(item.pkg), query, slot, key) }
+        value = withContext(Dispatchers.IO) {
+            var fromScreenScraper = emptyList<Candidate>()
+            if (creds.hasDev) {
+                try {
+                    fromScreenScraper = Scraper.candidates(query, creds, slot).map { Candidate(it, "ScreenScraper") }
+                } catch (e: Exception) {
+                    status = "ScreenScraper : ${e.message ?: "indisponible"}"
+                }
+            }
+            fromScreenScraper + Online.candidates(HomeState.systemOf(item.pkg), query, slot, key)
+        }
     }
     val first = remember(results) { FocusRequester() }
     AutoFocus(first)
@@ -253,7 +264,13 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
             ),
             modifier = Modifier.fillMaxWidth(),
         )
-        ChoiceRow("🔎  Chercher") { query = text.trim() }
+        ChoiceRow("🔎  Chercher") {
+            status = ""
+            query = text.trim()
+        }
+        if (!creds.hasDev) {
+            Text("ScreenScraper : saisis tes identifiants dans Réglages pour l'ajouter ici.", color = Muted, fontSize = 11.sp)
+        }
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),

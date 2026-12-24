@@ -159,6 +159,32 @@ object Scraper {
         }
     }
 
+    /** Images proposées pour un emplacement (tuile, grand écran ou logo), sans les télécharger. */
+    fun candidates(name: String, creds: ScraperCreds, slot: String): List<String> {
+        val q = authQuery(creds)
+        val search = get("${BASE}jeuRecherche.php?$q&recherche=${enc(name)}") ?: return emptyList()
+        val game = bestMatch(name, gamesFrom(search)) ?: return emptyList()
+        val types = when (slot) {
+            UserImages.HERO -> listOf("fanart", "ss", "sstitle")
+            UserImages.LOGO -> listOf("wheel-hd", "wheel")
+            else -> listOf("box-2D", "box-3D", "mixrbv2", "mixrbv1")
+        }
+        fun urls(g: JSONObject): List<String> {
+            val a = g.optJSONArray("medias") ?: return emptyList()
+            val medias = (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            return types.flatMap { type ->
+                medias.filter { it.optString("type") == type && it.optString("url").isNotBlank() }
+                    .sortedBy { m -> regionOrder.indexOf(m.optString("region")).let { if (it < 0) 99 else it } }
+                    .take(2)
+                    .map { it.optString("url") }
+            }.take(6) // chaque vignette compte dans le quota du compte
+        }
+        val found = urls(game)
+        if (found.isNotEmpty()) return found
+        val info = get("${BASE}jeuInfos.php?$q&gameid=${enc(game.optString("id"))}") ?: return emptyList()
+        return gamesFrom(info).firstOrNull()?.let { urls(it) } ?: emptyList()
+    }
+
     /** Cherche et télécharge la jaquette d'un jeu. Renvoie les octets, ou null si rien de fiable. */
     fun fetchCover(name: String, creds: ScraperCreds): ByteArray? {
         val q = authQuery(creds)
