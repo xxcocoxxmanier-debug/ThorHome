@@ -1174,6 +1174,7 @@ object HomeState {
         if (::app.isInitialized) return
         app = context.applicationContext
         UserImages.init(app)
+        Online.init(app)
         HomeLayout.init(app)
         MyThemes.init(app)
         prefs = app.getSharedPreferences("home", Context.MODE_PRIVATE)

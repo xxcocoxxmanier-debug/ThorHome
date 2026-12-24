@@ -233,7 +233,7 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf(item.label) }
     var query by rememberSaveable { mutableStateOf(item.label) }
     var status by remember { mutableStateOf("") }
-    val results by produceState<List<Candidate>?>(null, query) {
+    val results by produceState<SearchResult?>(null, query) {
         value = null
         value = withContext(Dispatchers.IO) { Online.candidates(HomeState.systemOf(item.pkg), query, slot, key) }
     }
@@ -258,7 +258,7 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val list = results
+            val list = results?.images
             if (list == null) Text("Recherche…", color = Muted, fontSize = 13.sp)
             else if (list.isEmpty()) Text("Rien trouvé. Essaie avec le titre exact, en anglais.", color = Muted, fontSize = 13.sp)
             else list.chunked(3).forEachIndexed { r, line ->
@@ -283,6 +283,7 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
                 }
             }
         }
+        results?.let { Text(it.report, color = Muted, fontSize = 10.sp) }
         if (status.isNotEmpty()) Text(status, color = Accent, fontSize = 12.sp)
         ChoiceRow("Fermer", onClick = onDismiss)
     }
