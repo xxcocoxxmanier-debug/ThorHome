@@ -194,7 +194,7 @@ fun BottomScreen() {
 
     // Tout ce que l'accueil sait afficher, retrouvé par identifiant
     val items = remember(apps, romItems, romFolders) {
-        (apps + romItems + romFolders + allAppsFolder(apps.size)).associateBy { it.pkg }
+        (apps + romItems + romFolders + allAppsFolder(apps.size) + imageToolItem()).associateBy { it.pkg }
     }
     val folderList = openFolder?.let { key ->
         if (key == "apps") apps else HomeState.folderContent(key, romItems)
@@ -210,7 +210,8 @@ fun BottomScreen() {
             dockApps = wanted.filter { it in items },
         )
         HomeLayout.addNewConsoles(
-            romFolders.map { it.pkg }.filter { it !in setOf("folder:fav", "folder:recent", "folder:top") }
+            listOf(IMAGE_TOOL) +
+                romFolders.map { it.pkg }.filter { it !in setOf("folder:fav", "folder:recent", "folder:top") }
         )
     }
 
@@ -224,6 +225,7 @@ fun BottomScreen() {
     var showEditor by rememberSaveable { mutableStateOf(false) }
     var editorName by rememberSaveable { mutableStateOf<String?>(null) }
     var showAi by rememberSaveable { mutableStateOf(false) }
+    var showImages by rememberSaveable { mutableStateOf(false) }
     val romPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             val (name, system) = HomeState.describeRom(uri)
@@ -246,7 +248,7 @@ fun BottomScreen() {
         pendingWidget = ""
     }
     val actions = HomeActions(
-        open = { item -> HomeState.launch(ctx, item) },
+        open = { item -> if (item.pkg == IMAGE_TOOL) showImages = true else HomeState.launch(ctx, item) },
         options = { id -> optionsFor = id },
         add = { p, x, y -> addAt = "$p,$x,$y" },
     )
@@ -307,6 +309,7 @@ fun BottomScreen() {
             if (scrape.running) "Scraping ${scrape.done}/${scrape.total} (A : arrêter)"
             else "Scraper jaquettes et descriptions ($missingCovers sans image)",
         ) { HomeState.toggleScrape() },
+        SettingEntry("🔍", "Trouver les images (outil)") { showImages = true },
         SettingEntry("🧭", "Source des images : ${source.label}") { HomeState.cycleScrapeSource() },
         SettingEntry("🗝️", "Clé SteamGridDB : ${if (sgdbKey.isBlank()) "à saisir" else "OK"}") { showSgdb = true },
         SettingEntry("🩺", "Diagnostic des écrans") { HomeState.noteRomMessage(Screens.report(ctx)) },
@@ -685,7 +688,7 @@ fun BottomScreen() {
     }
 
     optionsFor?.let { id ->
-        if (id.startsWith("widget:")) WidgetDialog(id) { optionsFor = null }
+        if (id.startsWith("widget:") || id.startsWith("tool:")) WidgetDialog(id) { optionsFor = null }
         else items[id]?.let { item -> ItemOptionsDialog(item = item, onDismiss = { optionsFor = null }) }
     }
 
@@ -723,6 +726,8 @@ fun BottomScreen() {
             onDismiss = { newRom = null },
         )
     }
+
+    if (showImages) ImageToolDialog(onDismiss = { showImages = false })
 
     if (showAi) {
         AiBackgroundDialog(

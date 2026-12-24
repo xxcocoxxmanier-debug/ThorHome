@@ -396,6 +396,12 @@ object HomeState {
         }
     }
 
+    /** Bouton « Tout trouver » : repasse aussi sur les jeux restés sans résultat la dernière fois. */
+    fun searchAllImages() {
+        if (scrapeJob?.isActive != true) prefs.edit().remove("scrape_miss").apply()
+        toggleScrape()
+    }
+
     /** « Chercher sur internet » depuis le menu d'un seul jeu. */
     fun scrapeItem(item: AppItem) {
         if (scrapeJob?.isActive == true) return

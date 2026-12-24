@@ -1,6 +1,8 @@
 package com.thor.home
 
 import android.appwidget.AppWidgetProviderInfo
+import android.content.Intent
+import android.net.Uri
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,6 +111,7 @@ fun AddDialog(
                     entry(0, "🕒  Horloge", "widget:clock", null)
                     entry(1, "🔋  Batterie", "widget:battery", null)
                     entry(2, "↺  Derniers lancés", "widget:recent", null)
+                    entry(3, "🔍  Trouver les images", IMAGE_TOOL, null)
                 }
                 "android" -> {
                     val providers = remember {
@@ -144,7 +147,7 @@ fun WidgetDialog(id: String, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val first = remember { FocusRequester() }
     AutoFocus(first)
-    DialogFrame("Widget", onDismiss) {
+    DialogFrame("Case", onDismiss) {
         ChoiceRow("✥  Déplacer", focusRequester = first) {
             HomeState.startMoving(id)
             onDismiss()
@@ -237,8 +240,39 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
         value = null
         value = withContext(Dispatchers.IO) { Online.candidates(HomeState.systemOf(item.pkg), query, slot, key) }
     }
+    var pasting by rememberSaveable { mutableStateOf(false) }
     val first = remember(results) { FocusRequester() }
     AutoFocus(first)
+
+    fun keep(url: String) {
+        status = "Téléchargement…"
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    Online.download(url)?.let { UserImages.saveBytes(ctx, it, item.pkg, slot) }
+                }.getOrNull() != null
+            }
+            if (ok) {
+                HomeState.imagesChanged()
+                onDismiss()
+            } else status = "Téléchargement impossible : ce lien n'est pas une image"
+        }
+    }
+
+    if (pasting) {
+        TextDialog(
+            title = "Lien d'une image",
+            initial = "",
+            singleLine = true,
+            help = "Dans le navigateur : appui long sur l'image ▸ Copier l'adresse de l'image, puis colle ici.",
+            onSave = {
+                pasting = false
+                if (it.isNotBlank()) keep(it.trim())
+            },
+            onDismiss = { pasting = false },
+        )
+        return
+    }
 
     DialogFrame("Images en ligne", onDismiss) {
         OutlinedTextField(
@@ -264,26 +298,27 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
             else list.chunked(3).forEachIndexed { r, line ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     line.forEachIndexed { i, c ->
-                        Thumb(c, Modifier.weight(1f), if (r == 0 && i == 0) first else null) {
-                            status = "Téléchargement…"
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        Online.download(c.url)?.let { UserImages.saveBytes(ctx, it, item.pkg, slot) }
-                                    }.getOrNull() != null
-                                }
-                                if (ok) {
-                                    HomeState.imagesChanged()
-                                    onDismiss()
-                                } else status = "Téléchargement impossible"
-                            }
-                        }
+                        Thumb(c, Modifier.weight(1f), if (r == 0 && i == 0) first else null) { keep(c.url) }
                     }
                     repeat(3 - line.size) { Box(Modifier.weight(1f)) }
                 }
             }
         }
         results?.let { Text(it.report, color = Muted, fontSize = 10.sp) }
+        ChoiceRow("🌍  Chercher sur Google Images") {
+            val what = when (slot) {
+                UserImages.HERO -> "wallpaper"
+                UserImages.LOGO -> "logo png"
+                else -> "box art"
+            }
+            runCatching {
+                ctx.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?tbm=isch&q=" + Uri.encode("$query $what")))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure { status = "Aucun navigateur sur cet appareil" }
+        }
+        ChoiceRow("🔗  Coller le lien d'une image") { pasting = true }
         if (status.isNotEmpty()) Text(status, color = Accent, fontSize = 12.sp)
         ChoiceRow("Fermer", onClick = onDismiss)
     }
