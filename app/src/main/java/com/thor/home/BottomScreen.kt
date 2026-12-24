@@ -226,6 +226,7 @@ fun BottomScreen() {
     var editorName by rememberSaveable { mutableStateOf<String?>(null) }
     var showAi by rememberSaveable { mutableStateOf(false) }
     var showImages by rememberSaveable { mutableStateOf(false) }
+    var showFolderStyles by rememberSaveable { mutableStateOf(false) }
     val romPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             val (name, system) = HomeState.describeRom(uri)
@@ -310,6 +311,7 @@ fun BottomScreen() {
             else "Scraper jaquettes et descriptions ($missingCovers sans image)",
         ) { HomeState.toggleScrape() },
         SettingEntry("🔍", "Trouver les images (outil)") { showImages = true },
+        SettingEntry("🗂️", "Icônes des dossiers consoles") { showFolderStyles = true },
         SettingEntry("🧭", "Source des images : ${source.label}") { HomeState.cycleScrapeSource() },
         SettingEntry("🗝️", "Clé SteamGridDB : ${if (sgdbKey.isBlank()) "à saisir" else "OK"}") { showSgdb = true },
         SettingEntry("🩺", "Diagnostic des écrans") { HomeState.noteRomMessage(Screens.report(ctx)) },
@@ -546,6 +548,17 @@ fun BottomScreen() {
                                 onX = null,
                             )
                         }
+                        item(key = "folders") {
+                            Tile(
+                                label = "Icônes des dossiers",
+                                glyph = "🗂️",
+                                icon = null,
+                                focusRequester = null,
+                                onFocus = { HomeState.select(null) },
+                                onClick = { showFolderStyles = true },
+                                onX = null,
+                            )
+                        }
                         item(key = "create") {
                             Tile(
                                 label = "Créer mon thème",
@@ -728,6 +741,7 @@ fun BottomScreen() {
     }
 
     if (showImages) ImageToolDialog(onDismiss = { showImages = false })
+    if (showFolderStyles) FolderStyleDialog(onDismiss = { showFolderStyles = false })
 
     if (showAi) {
         AiBackgroundDialog(

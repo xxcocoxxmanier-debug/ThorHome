@@ -1,8 +1,6 @@
 package com.thor.home
 
 import android.appwidget.AppWidgetProviderInfo
-import android.content.Intent
-import android.net.Uri
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -19,6 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -190,7 +192,7 @@ fun RomFoldersDialog(onAdd: () -> Unit, onDismiss: () -> Unit) {
 
 /** Vignette d'une image proposée en ligne. */
 @Composable
-private fun Thumb(c: Candidate, modifier: Modifier, focus: FocusRequester?, onPick: () -> Unit) {
+private fun Thumb(c: Candidate, modifier: Modifier, ratio: Float, focus: FocusRequester?, onPick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, c.url) {
         value = withContext(Dispatchers.IO) {
@@ -208,7 +210,7 @@ private fun Thumb(c: Candidate, modifier: Modifier, focus: FocusRequester?, onPi
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier
-            .aspectRatio(1f)
+            .aspectRatio(ratio)
             .then(if (focus != null) Modifier.focusRequesterCompat(focus) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
@@ -240,7 +242,6 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
         value = null
         value = withContext(Dispatchers.IO) { Online.candidates(HomeState.systemOf(item.pkg), query, slot, key) }
     }
-    var pasting by rememberSaveable { mutableStateOf(false) }
     val first = remember(results) { FocusRequester() }
     AutoFocus(first)
 
@@ -259,35 +260,29 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
         }
     }
 
-    if (pasting) {
-        TextDialog(
-            title = "Lien d'une image",
-            initial = "",
-            singleLine = true,
-            help = "Dans le navigateur : appui long sur l'image ▸ Copier l'adresse de l'image, puis colle ici.",
-            onSave = {
-                pasting = false
-                if (it.isNotBlank()) keep(it.trim())
-            },
-            onDismiss = { pasting = false },
-        )
-        return
-    }
-
     DialogFrame("Images en ligne", onDismiss) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            label = { Text("Titre à chercher") },
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Txt, unfocusedTextColor = Txt, cursorColor = Accent,
-                focusedBorderColor = Accent, unfocusedBorderColor = Muted,
-                focusedLabelColor = Accent, unfocusedLabelColor = Muted,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        ChoiceRow("🔎  Chercher") { query = text.trim() }
+        // Titre, recherche et fermeture sur une seule ligne : la place reste aux images
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = { Text("Titre à chercher") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { query = text.trim() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Txt, unfocusedTextColor = Txt, cursorColor = Accent,
+                    focusedBorderColor = Accent, unfocusedBorderColor = Muted,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            Box(Modifier.width(56.dp)) { ChoiceRow("🔎") { query = text.trim() } }
+            Box(Modifier.width(56.dp)) { ChoiceRow("✕", onClick = onDismiss) }
+        }
+        if (status.isNotEmpty()) Text(status, color = Accent, fontSize = 12.sp)
+        // Les grandes images sont larges : deux par ligne, au format paysage
+        val columns = if (slot == UserImages.TILE) 3 else 2
+        val ratio = if (slot == UserImages.TILE) 0.8f else 16f / 9f
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -295,31 +290,16 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
             val list = results?.images
             if (list == null) Text("Recherche…", color = Muted, fontSize = 13.sp)
             else if (list.isEmpty()) Text("Rien trouvé. Essaie avec le titre exact, en anglais.", color = Muted, fontSize = 13.sp)
-            else list.chunked(3).forEachIndexed { r, line ->
+            else list.chunked(columns).forEachIndexed { r, line ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     line.forEachIndexed { i, c ->
-                        Thumb(c, Modifier.weight(1f), if (r == 0 && i == 0) first else null) { keep(c.url) }
+                        Thumb(c, Modifier.weight(1f), ratio, if (r == 0 && i == 0) first else null) { keep(c.url) }
                     }
-                    repeat(3 - line.size) { Box(Modifier.weight(1f)) }
+                    repeat(columns - line.size) { Box(Modifier.weight(1f)) }
                 }
             }
+            // Ce que chaque source a répondu, en bas de liste
+            results?.let { Text(it.report, color = Muted, fontSize = 10.sp) }
         }
-        results?.let { Text(it.report, color = Muted, fontSize = 10.sp) }
-        ChoiceRow("🌍  Chercher sur Google Images") {
-            val what = when (slot) {
-                UserImages.HERO -> "wallpaper"
-                UserImages.LOGO -> "logo png"
-                else -> "box art"
-            }
-            runCatching {
-                ctx.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?tbm=isch&q=" + Uri.encode("$query $what")))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }.onFailure { status = "Aucun navigateur sur cet appareil" }
-        }
-        ChoiceRow("🔗  Coller le lien d'une image") { pasting = true }
-        if (status.isNotEmpty()) Text(status, color = Accent, fontSize = 12.sp)
-        ChoiceRow("Fermer", onClick = onDismiss)
     }
 }

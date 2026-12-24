@@ -11,7 +11,7 @@ Launcher Android (Kotlin + Jetpack Compose) pensé pour transformer la AYN Thor 
 - Avec les styles « rangée » (PlayStation, Switch…), l'accueil devient un volet horizontal.
 - **X** sur une case vide : ajouter. **X** sur un élément : déplacer, redimensionner, retirer, paramètres.
 - Dossiers de ROMs ajoutés un par un.
-- Images gratuites au choix : Libretro, Apple, Wikipédia (et SteamGridDB avec une clé).
+- Images gratuites au choix : Libretro, Nintendo, Steam, GOG, Apple, Wikipédia (et SteamGridDB avec une clé).
 
 ## Nouveautés 6.1
 
@@ -127,7 +127,7 @@ Si le voyant est rouge, copie les lignes qui commencent par `e:` : ce sont les e
 
 ## Dossiers de consoles (onglet ROMs)
 
-Comme dans Cocoon, la bibliothèque est rangée en dossiers : un par console, plus « Favoris » (ROMs marquées avec Select). Deux dossiers automatiques s'ajoutent : « Récents » (20 derniers jeux lancés) et « Les plus joués » (lancés au moins deux fois). L'icône de dossier prend la couleur de la console et montre jusqu'à trois jaquettes qui dépassent, le sigle, le nombre de jeux et l'icône de l'émulateur.
+Comme dans Cocoon, la bibliothèque est rangée en dossiers : un par console, plus « Favoris » (ROMs marquées avec Select). Deux dossiers automatiques s'ajoutent : « Récents » (20 derniers jeux lancés) et « Les plus joués » (lancés au moins deux fois). Douze styles d’icônes au choix (Boutique ▸ Icônes des dossiers). Le style « Classique » prend la couleur de la console et montre jusqu'à trois jaquettes qui dépassent, le sigle, le nombre de jeux et l'icône de l'émulateur.
 
 - **A** ouvre le dossier (puis lance le jeu), **B** ou Retour revient aux dossiers.
 - Dans un dossier, **L2 / R2** passent à la console voisine.

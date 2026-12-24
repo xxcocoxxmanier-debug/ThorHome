@@ -350,6 +350,12 @@ fun ThemeEditorDialog(editing: MyTheme?, onDismiss: () -> Unit) {
         }
     }
 
+    var folders by rememberSaveable { mutableStateOf(false) }
+    if (folders) {
+        FolderStyleDialog(onDismiss = { folders = false })
+        return
+    }
+
     var ai by rememberSaveable { mutableStateOf(false) }
     if (ai) {
         AiBackgroundDialog(
@@ -411,6 +417,7 @@ fun ThemeEditorDialog(editing: MyTheme?, onDismiss: () -> Unit) {
                 image = walls[(walls.indexOf(image) + 1) % walls.size]
             }
             ChoiceRow("✨  Créer le fond par IA") { ai = true }
+            ChoiceRow("🗂️  Icônes des dossiers consoles", trailing = "›") { folders = true }
             ChoiceRow("🎮  Style : ${base.name}", trailing = "›") { style = styles[(index + 1) % styles.size].name }
             ChoiceRow("↩️  Style précédent", trailing = "‹") { style = styles[(index + styles.size - 1) % styles.size].name }
             ChoiceRow("🎨  Couleur : " + if (accent == null) "celle du style" else "perso", trailing = "●") {

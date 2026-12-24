@@ -45,6 +45,7 @@ enum class ScrapeSource(val label: String) {
  * Sources en ligne autres que ScreenScraper. Les appels sont bloquants.
  *  - Libretro : jaquettes, captures et logos des consoles rétro, sans compte.
  *  - SteamGridDB : jaquettes, grandes images et logos, avec une clé personnelle gratuite.
+ *  - Nintendo (boutique européenne) et GOG : visuels officiels, sans compte.
  *  - Steam et Apple : images des jeux PC et mobiles, sans compte.
  *  - Wikipédia : images et descriptions, sans compte.
  */
@@ -315,8 +316,12 @@ object Online {
             val sources = ArrayList<Pair<String, suspend () -> List<String>>>()
             if (system in libretroSystems) sources.add("Libretro" to suspend { libretroImages(system, name, slot) })
             if (sgdbKey.isNotBlank()) sources.add("SteamGridDB" to suspend { gridImages(name, slot, sgdbKey) })
+            if (slot != UserImages.LOGO && (system == null || system in nintendoSystems))
+                sources.add("Nintendo" to suspend { nintendoImages(name, slot) })
             sources.add("Steam" to suspend { steamImages(name, slot) })
-            if (slot != UserImages.LOGO) sources.add("Apple" to suspend { appleImages(name, slot) })
+            sources.add("GOG" to suspend { gogImages(name, slot) })
+            // L'App Store n'a que des applis mobiles : inutile pour une ROM de console
+            if (slot != UserImages.LOGO && system == null) sources.add("Apple" to suspend { appleImages(name, slot) })
             sources.add("Wikipédia" to suspend { wikiImages(name, slot) })
 
             val answers = sources.map { (source, find) ->
@@ -330,7 +335,10 @@ object Online {
                 }
             }.awaitAll()
             SearchResult(
-                images = answers.flatMap { a -> a.second.map { Candidate(it, a.first) } }.distinctBy { it.url },
+                // Une image de chaque source à tour de rôle : les meilleures de chacune en premier
+                images = (0 until (answers.maxOfOrNull { it.second.size } ?: 0))
+                    .flatMap { i -> answers.mapNotNull { a -> a.second.getOrNull(i)?.let { Candidate(it, a.first) } } }
+                    .distinctBy { it.url },
                 report = answers.joinToString(" · ") { it.third },
             )
         }
@@ -365,6 +373,47 @@ object Online {
             else -> listOf("library_600x900.jpg", "header.jpg")
         }
         return existing(steamIds(name).take(3).flatMap { (id, _) -> files.map { "$STEAM_IMAGES$id/$it" } })
+    }
+
+    private val nintendoSystems = setOf("nes", "snes", "n64", "gb", "gbc", "gba", "nds", "n3ds", "gc", "wii", "wiiu", "switch")
+
+    /** Catalogue de la boutique Nintendo européenne (titres français et anglais). */
+    private fun nintendoImages(name: String, slot: String): List<String> {
+        val fields = if (slot == UserImages.HERO) listOf("image_url_h2x1_s")
+        else listOf("image_url", "image_url_sq_s")
+        return listOf("fr", "en").flatMap { lang ->
+            val json = text(
+                "https://searching.nintendo-europe.com/$lang/select?fq=type%3AGAME&rows=12&wt=json&q=" +
+                    URLEncoder.encode(name, "UTF-8")
+            ) ?: return@flatMap emptyList<String>()
+            val docs = JSONObject(json).optJSONObject("response")?.optJSONArray("docs")
+                ?: return@flatMap emptyList<String>()
+            (0 until docs.length()).mapNotNull { docs.optJSONObject(it) }
+                .mapNotNull { d -> closeness(name, d.optString("title"))?.let { d to it } }
+                .sortedBy { it.second }
+                .take(4)
+                .flatMap { (d, _) -> fields.map { d.optString(it) }.filter { it.isNotBlank() } }
+                .map { if (it.startsWith("//")) "https:$it" else it }
+        }.distinct()
+    }
+
+    /** Catalogue public de GOG (jeux PC et anciens jeux de console réédités). */
+    private fun gogImages(name: String, slot: String): List<String> {
+        val json = text(
+            "https://catalog.gog.com/v1/catalog?limit=10&order=desc%3Ascore&query=like%3A" +
+                URLEncoder.encode(name, "UTF-8")
+        ) ?: return emptyList()
+        val products = JSONObject(json).optJSONArray("products") ?: return emptyList()
+        val fields = when (slot) {
+            UserImages.HERO -> listOf("galaxyBackgroundImage", "coverHorizontal")
+            UserImages.LOGO -> listOf("logo")
+            else -> listOf("coverVertical")
+        }
+        return (0 until products.length()).mapNotNull { products.optJSONObject(it) }
+            .mapNotNull { p -> closeness(name, p.optString("title"))?.let { p to it } }
+            .sortedBy { it.second }
+            .take(4)
+            .flatMap { (p, _) -> fields.map { p.optString(it) }.filter { it.startsWith("https://") } }
     }
 
     private fun appleImages(name: String, slot: String): List<String> {

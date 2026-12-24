@@ -565,118 +565,35 @@ object HomeState {
         BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
     }.getOrNull()
 
-    /**
-     * Icône de dossier : un dossier aux couleurs de la console, d'où dépassent jusqu'à trois
-     * jaquettes (ou des cartes unies s'il n'y en a pas), avec le sigle, le nombre de jeux et,
-     * en badge, l'icône de l'émulateur.
-     */
-    private fun folderIcon(hue: Float, sigle: String, count: Int, emu: String?, covers: List<Bitmap>): ImageBitmap {
-        val size = 256
-        val f = size.toFloat()
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        fun hsv(sat: Float, v: Float) = Color.HSVToColor(floatArrayOf(hue, sat, v))
-        fun paint(c: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c }
-
-        // Fond du dossier + onglet
-        val back = Path().apply {
-            addRoundRect(RectF(14f, 64f, 242f, 236f), 28f, 28f, Path.Direction.CW)
-            addRoundRect(RectF(14f, 40f, 118f, 92f), 20f, 20f, Path.Direction.CW)
-        }
-        canvas.drawPath(back, paint(hsv(0.78f, 0.48f)))
-
-        // Cartes qui dépassent : de gauche à droite, celle du milieu au-dessus des autres
-        val cards = minOf(3, maxOf(1, count))
-        val cardW = 84f
-        val cardH = 116f
-        val slots = if (cards == 1) listOf(128f to 0f)
-        else if (cards == 2) listOf(92f to -8f, 164f to 8f)
-        else listOf(62f to -11f, 194f to 11f, 128f to 0f)
-        val order = if (cards == 3) listOf(0, 1, 2) else slots.indices.toList()
-        for (idx in order) {
-            val (cx, rot) = slots[idx]
-            val cover = covers.getOrNull(if (cards == 3 && idx == 2) 0 else if (cards == 3) idx + 1 else idx)
-            canvas.save()
-            canvas.rotate(rot, cx, 150f)
-            val rect = RectF(cx - cardW / 2, 150f - cardH, cx + cardW / 2, 150f)
-            val clip = Path().apply { addRoundRect(rect, 12f, 12f, Path.Direction.CW) }
-            canvas.clipPath(clip)
-            if (cover != null) {
-                // Recadrage centré, à la proportion de la carte
-                val target = cardW / cardH
-                val have = cover.width.toFloat() / cover.height
-                val src = if (have > target) {
-                    val w = (cover.height * target).toInt()
-                    android.graphics.Rect((cover.width - w) / 2, 0, (cover.width + w) / 2, cover.height)
-                } else {
-                    val h = (cover.width / target).toInt()
-                    android.graphics.Rect(0, (cover.height - h) / 2, cover.width, (cover.height + h) / 2)
-                }
-                canvas.drawBitmap(cover, src, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            } else {
-                canvas.drawRect(rect, paint(Color.argb(235, 255, 255, 255)))
-                canvas.drawRect(RectF(rect.left, rect.top, rect.right, rect.top + 30f), paint(hsv(0.35f, 0.95f)))
-            }
-            canvas.restore()
-            // fin liseré blanc autour de la carte
-            canvas.save()
-            canvas.rotate(rot, cx, 150f)
-            canvas.drawRoundRect(
-                rect, 12f, 12f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE; strokeWidth = 3f; color = Color.argb(200, 255, 255, 255)
-                },
-            )
-            canvas.restore()
-        }
-
-        // Face avant du dossier
-        val front = RectF(14f, 122f, 242f, 236f)
-        canvas.drawRoundRect(
-            front, 28f, 28f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(0f, front.top, 0f, front.bottom, hsv(0.42f, 0.98f), hsv(0.78f, 0.70f), Shader.TileMode.CLAMP)
-            },
-        )
-        canvas.drawRoundRect(
-            RectF(18f, 126f, 238f, 232f), 25f, 25f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE; strokeWidth = 2.5f; color = Color.argb(90, 255, 255, 255)
-            },
-        )
-
-        // Sigle de la console + nombre de jeux
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = when {
-                sigle.length <= 2 -> 70f
-                sigle.length == 3 -> 62f
-                sigle.length == 4 -> 52f
-                else -> 42f
-            }
-            typeface = Typeface.DEFAULT_BOLD
-            setShadowLayer(6f, 0f, 3f, Color.argb(90, 0, 0, 0))
-        }
-        canvas.drawText(sigle, 34f, 194f, text)
-        val small = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(235, 255, 255, 255)
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        canvas.drawText(if (count > 1) "$count jeux" else "$count jeu", 34f, 224f, small)
-
-        // Badge : icône de l'émulateur
+    /** Icône d'un dossier dans le style choisi, avec l'icône de l'émulateur en badge. */
+    private fun folderIcon(style: FolderStyle, key: String, hue: Float, sigle: String, count: Int, emu: String?, covers: List<Bitmap>): ImageBitmap {
         val badge = emu?.let {
             runCatching { app.packageManager.getApplicationIcon(it).toBitmap(52, 52) }.getOrNull()
         }
-        if (badge != null) {
-            val cx = f - 52f
-            val cy = 140f
-            canvas.drawCircle(cx, cy, 36f, paint(Color.WHITE))
-            canvas.drawBitmap(badge, cx - 26f, cy - 26f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        }
-        return bmp.asImageBitmap()
+        return FolderArt.draw(style, key, hue, sigle, count, badge, covers).asImageBitmap()
     }
+
+    private val _folderStyle = MutableStateFlow(FolderStyle.CLASSIC)
+    val folderStyle: StateFlow<FolderStyle> = _folderStyle.asStateFlow()
+
+    fun setFolderStyle(style: FolderStyle) {
+        _folderStyle.value = style
+        prefs.edit().putString("folder_style", style.name).apply()
+        imagesChanged()
+    }
+
+    /** Couleur d'une console. */
+    fun hueOf(key: String): Float =
+        (systemHues[key] ?: ((key.hashCode() and 0x7fffffff) % 360)).toFloat()
+
+    /** Quelques jaquettes déjà en place, pour les aperçus des styles. */
+    fun sampleCovers(): List<Bitmap> = _romItems.value.asSequence()
+        .mapNotNull { it.coverKey }
+        .map { File(coversDir, "$it.img") }
+        .filter { it.exists() }
+        .take(4)
+        .mapNotNull { decodeSmall(it, 220) }
+        .toList()
 
     /** Reconstruit les dossiers à partir des ROMs publiées (appelé par publishRoms). */
     private fun publishFolders(items: List<AppItem>) {
@@ -688,12 +605,13 @@ object HomeState {
                 .mapNotNull { it.coverKey }
                 .map { File(coversDir, "$it.img") }
                 .filter { it.exists() }
-                .take(3)
+                .take(4)
                 .toList()
-            val cacheKey = "$key|${list.size}|${emu.orEmpty()}|" + coverFiles.joinToString(",") { "${it.name}:${it.lastModified()}" }
+            val style = _folderStyle.value
+            val cacheKey = "$style|$key|${list.size}|${emu.orEmpty()}|" + coverFiles.joinToString(",") { "${it.name}:${it.lastModified()}" }
             val icon = folderIcons.getOrPut(cacheKey) {
                 val covers = coverFiles.mapNotNull { decodeSmall(it, 220) }
-                folderIcon(hue, sigle, list.size, emu, covers)
+                folderIcon(style, key, hue, sigle, list.size, emu, covers)
             }
             val sub = "${list.size} jeu${if (list.size > 1) "x" else ""}" + (emu?.let { " · " + appLabel(it) } ?: "")
             val images = UserImages.index()
@@ -701,7 +619,8 @@ object HomeState {
             out.add(
                 AppItem(
                     label = title, pkg = id, icon = icon, isGame = true, system = sub,
-                    tile = UserImages.path(images, id, UserImages.TILE)?.let { UserImages.load(it, 320) },
+                    tile = UserImages.path(images, id, UserImages.TILE)?.let { UserImages.load(it, 320) }
+                        ?: icon.takeIf { style.full },
                     hero = UserImages.path(images, id, UserImages.HERO),
                     logo = UserImages.path(images, id, UserImages.LOGO),
                 )
@@ -713,7 +632,7 @@ object HomeState {
         add("top", "Les plus joués", "TOP", 18f, folderContent("top", items), null)
         for (sys in RomSystems.all) {
             val list = items.filter { it.system == sys.label }
-            val hue = (systemHues[sys.key] ?: (((sys.key.hashCode()) and 0x7fffffff) % 360)).toFloat()
+            val hue = hueOf(sys.key)
             add(sys.key, sys.label, sys.short, hue, list, if (list.isEmpty()) null else emulatorFor(sys.key))
         }
         if (folderIcons.size > 80) folderIcons.clear() // évite de garder d'anciennes versions en mémoire
@@ -1187,6 +1106,8 @@ object HomeState {
         _gameOnTop.value = prefs.getBoolean("game_on_top", true)
         _homeBringsTop.value = prefs.getBoolean("home_brings_top", true)
         _sounds.value = prefs.getBoolean("sounds", true)
+        _folderStyle.value = FolderStyle.entries.firstOrNull { it.name == prefs.getString("folder_style", null) }
+            ?: FolderStyle.CLASSIC
         _animations.value = prefs.getBoolean("animations", true)
         _swapScreens.value = prefs.getBoolean("swap_screens", false)
         _creds.value = ScraperCreds(
