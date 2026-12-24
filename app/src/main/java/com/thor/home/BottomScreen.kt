@@ -74,6 +74,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -160,7 +163,7 @@ fun BottomScreen() {
     var showCatalog by remember { mutableStateOf(false) }
 
     // Catégories de la boutique (L2 / R2)
-    val themeCats = listOf("Tous", "Animés", "Consoles", "Clairs", "Sombres", "Mes thèmes")
+    val themeCats = listOf("Tous", "Animés", "Consoles", "Clairs", "Sombres", "Mes thèmes", "Fonds")
     var themeCat by rememberSaveable { mutableIntStateOf(0) }
     val shownThemes = allThemes.filter { t ->
         when (themeCat) {
@@ -169,6 +172,7 @@ fun BottomScreen() {
             3 -> t.bg.luminance() > 0.5f
             4 -> t.bg.luminance() <= 0.5f
             5 -> myThemes.any { it.name == t.name }
+            6 -> t.image != null
             else -> true
         }
     }
@@ -219,6 +223,7 @@ fun BottomScreen() {
     var pendingWidget by rememberSaveable { mutableStateOf("") } // "id,page,x,y"
     var showEditor by rememberSaveable { mutableStateOf(false) }
     var editorName by rememberSaveable { mutableStateOf<String?>(null) }
+    var showAi by rememberSaveable { mutableStateOf(false) }
     val romPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             val (name, system) = HomeState.describeRom(uri)
@@ -527,6 +532,17 @@ fun BottomScreen() {
                                 onX = { showCatalog = true },
                             )
                         }
+                        item(key = "ai") {
+                            Tile(
+                                label = "Créer un fond par IA",
+                                glyph = "✨",
+                                icon = null,
+                                focusRequester = null,
+                                onFocus = { HomeState.select(null) },
+                                onClick = { showAi = true },
+                                onX = null,
+                            )
+                        }
                         item(key = "create") {
                             Tile(
                                 label = "Créer mon thème",
@@ -705,6 +721,18 @@ fun BottomScreen() {
                 newRom = null
             },
             onDismiss = { newRom = null },
+        )
+    }
+
+    if (showAi) {
+        AiBackgroundDialog(
+            onUse = { path, title ->
+                // Le fond est gardé comme thème personnel, avec le style en cours
+                val style = Themes.builtIn.firstOrNull { it.name == themeName }?.name ?: "Nuit"
+                HomeState.setTheme(MyThemes.save(MyTheme(title, style, null, path, 0.25f), null))
+                showAi = false
+            },
+            onDismiss = { showAi = false },
         )
     }
 
@@ -1019,6 +1047,7 @@ private fun ThemeCard(
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, label = "cardScale")
     val shape = RoundedCornerShape(p.corner.coerceAtLeast(8).dp)
+    val picture = rememberUserImage(p.image, 320)
 
     Column(
         modifier = Modifier
@@ -1038,6 +1067,18 @@ private fun ThemeCard(
             .scale(scale)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(p.bg, p.bgDeep)))
+            .drawBehind {
+                val img = picture ?: return@drawBehind
+                val k = maxOf(size.width / img.width, size.height / img.height)
+                val w = (img.width * k).toInt()
+                val h = (img.height * k).toInt()
+                drawImage(
+                    img,
+                    dstOffset = IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()),
+                    dstSize = IntSize(w, h),
+                )
+                drawRect(p.bg.copy(alpha = 0.35f))
+            }
             .border(
                 if (focused) 3.dp else 1.dp,
                 if (focused) Accent else p.muted.copy(alpha = 0.4f),

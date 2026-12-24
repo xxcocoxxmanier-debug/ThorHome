@@ -1,6 +1,7 @@
 package com.thor.home
 
 import android.content.Context
+import android.content.res.AssetManager
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.util.LruCache
@@ -33,6 +34,7 @@ object UserImages {
 
     private const val MAX_BYTES = 30L * 1024 * 1024
     private lateinit var dir: File
+    private lateinit var assets: AssetManager
 
     // Cache mémoire limité en taille (en Ko)
     private val cache = object : LruCache<String, ImageBitmap>(48 * 1024) {
@@ -41,6 +43,7 @@ object UserImages {
 
     fun init(context: Context) {
         dir = File(context.filesDir, "custom").apply { mkdirs() }
+        assets = context.applicationContext.assets
     }
 
     private fun base(id: String): String =
@@ -102,7 +105,10 @@ object UserImages {
     }
 
     private fun decodeFile(path: String, maxSide: Int): ImageBitmap? = runCatching {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(path))) { decoder, info, _ ->
+        // "asset:…" : image livrée avec l'application
+        val source = if (path.startsWith("asset:")) ImageDecoder.createSource(assets, path.removePrefix("asset:"))
+        else ImageDecoder.createSource(File(path))
+        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val side = maxOf(info.size.width, info.size.height)
             if (side > maxSide) {
                 val k = maxSide.toFloat() / side
@@ -177,7 +183,7 @@ object MyThemes {
     fun save(theme: MyTheme, previous: String?): String {
         val others = _list.value.filter { it.name != previous }
         val taken = others.map { it.name }.toSet() + Themes.builtIn.map { it.name } +
-            Themes.remote.value.map { it.name }
+            Themes.remote.value.map { it.name } + Wallpapers.themes.map { it.name }
         val wanted = theme.name.trim().take(30).ifEmpty { "Mon thème" }
         var name = wanted
         var n = 2

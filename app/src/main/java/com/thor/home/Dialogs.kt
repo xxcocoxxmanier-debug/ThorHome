@@ -350,6 +350,18 @@ fun ThemeEditorDialog(editing: MyTheme?, onDismiss: () -> Unit) {
         }
     }
 
+    var ai by rememberSaveable { mutableStateOf(false) }
+    if (ai) {
+        AiBackgroundDialog(
+            onUse = { path, _ ->
+                image = path
+                ai = false
+            },
+            onDismiss = { ai = false },
+        )
+        return
+    }
+
     val index = styles.indexOfFirst { it.name == style }.coerceAtLeast(0)
     val base = styles[index]
     val preview = rememberUserImage(image, 800)
@@ -394,6 +406,11 @@ fun ThemeEditorDialog(editing: MyTheme?, onDismiss: () -> Unit) {
                 runCatching { picker.launch(arrayOf("image/*")) }
                     .onFailure { error = "Aucun sélecteur de fichiers sur cet appareil" }
             }
+            ChoiceRow("🌄  Prendre un fond fourni", trailing = "›") {
+                val walls = Wallpapers.themes.mapNotNull { it.image }
+                image = walls[(walls.indexOf(image) + 1) % walls.size]
+            }
+            ChoiceRow("✨  Créer le fond par IA") { ai = true }
             ChoiceRow("🎮  Style : ${base.name}", trailing = "›") { style = styles[(index + 1) % styles.size].name }
             ChoiceRow("↩️  Style précédent", trailing = "‹") { style = styles[(index + styles.size - 1) % styles.size].name }
             ChoiceRow("🎨  Couleur : " + if (accent == null) "celle du style" else "perso", trailing = "●") {

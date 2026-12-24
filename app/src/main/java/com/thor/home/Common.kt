@@ -351,7 +351,7 @@ object Themes {
 
     // Noms uniques obligatoires : ils servent de clés dans la grille de la boutique
     fun all(): List<Palette> =
-        (MyThemes.palettes() + builtIn + _remote.value.filter { r -> builtIn.none { it.name == r.name } })
+        (MyThemes.palettes() + Wallpapers.themes + builtIn + _remote.value.filter { r -> builtIn.none { it.name == r.name } })
             .distinctBy { it.name }
 
     fun byName(name: String): Palette = all().firstOrNull { it.name == name } ?: builtIn[0]
