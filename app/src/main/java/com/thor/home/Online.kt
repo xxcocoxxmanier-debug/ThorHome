@@ -37,6 +37,7 @@ enum class ScrapeSource(val label: String) {
  * Sources en ligne autres que ScreenScraper. Les appels sont bloquants.
  *  - Libretro : jaquettes, captures et logos des consoles rétro, sans compte.
  *  - SteamGridDB : jaquettes, grandes images et logos, avec une clé personnelle gratuite.
+ *  - Steam : images des jeux sortis sur PC, sans compte.
  *  - Wikipédia : descriptions en français, sans compte.
  */
 object Online {
@@ -84,9 +85,15 @@ object Online {
 
     /** Plusieurs propositions gratuites pour un emplacement : l'utilisateur choisit. */
     fun candidates(system: String?, name: String, slot: String, sgdbKey: String): List<Candidate> {
+        for (title in variants(name)) {
+            val found = search(system, title, slot, sgdbKey)
+            if (found.isNotEmpty()) return found
+        }
+        return emptyList()
+    }
+
+    private fun search(system: String?, name: String, slot: String, sgdbKey: String): List<Candidate> {
         val out = ArrayList<Candidate>()
-        val target = norm(name)
-        if (target.isEmpty()) return out
 
         // Libretro : consoles rétro
         runCatching {
@@ -98,16 +105,22 @@ object Online {
                 else -> listOf("Named_Boxarts")
             }
             val matches = filesOf(folder)
-                .filter { val n = norm(it.removeSuffix(".png")); n == target || (target.length > 3 && target in n) }
-                .sortedBy { norm(it.removeSuffix(".png")).length }
+                .mapNotNull { f -> closeness(name, f.removeSuffix(".png"))?.let { f to it } }
+                .sortedWith(compareBy({ it.second }, { regionRank(it.first) }))
                 .take(if (slot == UserImages.HERO) 4 else 8)
-            for (f in matches) for (d in dirs) out.add(Candidate(base + d + "/" + Uri.encode(f), "Libretro"))
+            for ((f, _) in matches) for (d in dirs) {
+                val url = base + d + "/" + Uri.encode(f)
+                if (d == "Named_Boxarts" || exists(url)) out.add(Candidate(url, "Libretro"))
+            }
         }
 
         // SteamGridDB, si l'utilisateur a saisi sa clé
         if (sgdbKey.isNotBlank()) runCatching {
             val json = text(SGDB + "search/autocomplete/" + Uri.encode(name), sgdbKey) ?: return@runCatching
-            val id = JSONObject(json).optJSONArray("data")?.optJSONObject(0)?.optLong("id") ?: return@runCatching
+            val games = JSONObject(json).optJSONArray("data") ?: return@runCatching
+            val best = (0 until games.length()).mapNotNull { games.optJSONObject(it) }
+                .minByOrNull { closeness(name, it.optString("name")) ?: 1000 } ?: return@runCatching
+            val id = best.optLong("id")
             val path = when (slot) {
                 UserImages.HERO -> "heroes/game/$id"
                 UserImages.LOGO -> "logos/game/$id"
@@ -115,9 +128,22 @@ object Online {
             }
             val data = JSONObject(text(SGDB + path, sgdbKey) ?: return@runCatching).optJSONArray("data")
                 ?: return@runCatching
-            for (i in 0 until minOf(data.length(), 6)) {
+            for (i in 0 until minOf(data.length(), 9)) {
                 data.optJSONObject(i)?.optString("url")?.takeIf { it.isNotBlank() }
                     ?.let { out.add(Candidate(it, "SteamGridDB")) }
+            }
+        }
+
+        // Steam : jaquettes, grandes images et logos des jeux sortis aussi sur PC
+        runCatching {
+            val files = when (slot) {
+                UserImages.HERO -> listOf("library_hero.jpg", "header.jpg")
+                UserImages.LOGO -> listOf("logo.png")
+                else -> listOf("library_600x900.jpg", "header.jpg")
+            }
+            for ((id, _) in steamIds(name).take(3)) for (f in files) {
+                val url = "$STEAM_IMAGES$id/$f"
+                if (exists(url)) out.add(Candidate(url, "Steam"))
             }
         }
 
@@ -153,18 +179,94 @@ object Online {
                 .mapNotNull { it.optJSONObject("thumbnail")?.optString("source") }
                 .forEach { out.add(Candidate(it, "Wikipédia")) }
         }
-        return out.distinctBy { it.url }.take(24)
+        return out.distinctBy { it.url }.take(30)
     }
 
-    private fun norm(s: String): String =
+    private val romans = mapOf(
+        "ii" to "2", "iii" to "3", "iv" to "4", "vi" to "6", "vii" to "7", "viii" to "8",
+        "ix" to "9", "xi" to "11", "xii" to "12", "xiii" to "13",
+    )
+
+    /** Mots d'un titre, sans accents, ponctuation, région ni article : « VII » et « 7 » sont égaux. */
+    private fun words(s: String): List<String> =
         Normalizer.normalize(s, Normalizer.Form.NFD)
             .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
             .lowercase()
-            .replace(Regex("\\(.*?\\)|\\[.*?\\]"), "")
-            .replace("&", "and")
-            // "Legend of Zelda, The" (nom des fichiers) et "The Legend of Zelda" sont le même titre
-            .replace(Regex("\\bthe\\b"), "")
-            .replace(Regex("[^a-z0-9]+"), "")
+            .replace(Regex("\\(.*?\\)|\\[.*?\\]"), " ")
+            .replace("&", " and ")
+            .replace("'", "")
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.isNotEmpty() && it != "the" }
+            .map { romans[it] ?: it }
+
+    /** Deux titres égaux, même si les mots sont rangés autrement (« Zelda, The - … »). */
+    private fun norm(s: String): String = words(s).sorted().joinToString(" ")
+
+    /** Proximité d'un titre avec la recherche : 0 = identique, plus grand = plus loin, null = sans rapport. */
+    private fun closeness(query: String, title: String): Int? {
+        val q = words(query).toSet()
+        val t = words(title).toSet()
+        if (q.isEmpty() || t.isEmpty()) return null
+        if (q == t) return 0
+        // Un numéro demandé doit être présent : « Mario Kart 7 » n'est pas « Mario Kart 8 »
+        if (q.any { w -> w.all { it.isDigit() } && w !in t }) return null
+        val common = q.count { it in t }
+        if (common == q.size) return 1 + (t.size - common)
+        return if (q.size >= 3 && common * 3 >= q.size * 2) 20 + (q.size - common) + (t.size - common) else null
+    }
+
+    /** Titre débarrassé de ce qui gêne la recherche (région, version, soulignés). */
+    private fun cleanTitle(name: String): String =
+        name.replace('_', ' ')
+            .replace(Regex("\\(.*?\\)|\\[.*?\\]"), " ")
+            .replace(Regex("(?i)\\b(v\\d+(\\.\\d+)*|rev ?\\d+|decrypted|trimmed)\\b"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .ifEmpty { name }
+
+    /** Le titre seul, puis sans son sous-titre s'il en a un. */
+    private fun variants(name: String): List<String> {
+        val full = cleanTitle(name)
+        val main = full.split(": ", " - ").first().trim()
+        return if (main.length >= 4 && main != full) listOf(full, main) else listOf(full)
+    }
+
+    /** Vrai si l'adresse existe : évite de proposer des images vides. */
+    private fun exists(url: String): Boolean = runCatching {
+        val c = open(url)
+        c.requestMethod = "HEAD"
+        try {
+            c.responseCode == 200
+        } finally {
+            c.disconnect()
+        }
+    }.getOrDefault(false)
+
+    // ------------------------------------------------------------ Steam (boutique publique, sans compte)
+
+    private const val STEAM_IMAGES = "https://cdn.cloudflare.steamstatic.com/steam/apps/"
+
+    /** Jeux Steam qui ressemblent au titre, du plus proche au moins proche. */
+    private fun steamIds(name: String): List<Pair<Long, Int>> {
+        val json = text(
+            "https://store.steampowered.com/api/storesearch/?l=english&cc=FR&term=" +
+                URLEncoder.encode(name, "UTF-8")
+        ) ?: return emptyList()
+        val items = JSONObject(json).optJSONArray("items") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+            .mapNotNull { g -> closeness(name, g.optString("name"))?.let { g.optLong("id") to it } }
+            .sortedBy { it.second }
+    }
+
+    /** Pour le remplissage automatique : uniquement un titre identique. */
+    fun steam(name: String): Found {
+        val id = steamIds(cleanTitle(name)).firstOrNull { it.second == 0 }?.first ?: return Found()
+        return Found(
+            cover = image("$STEAM_IMAGES$id/library_600x900.jpg"),
+            hero = image("$STEAM_IMAGES$id/library_hero.jpg"),
+            logo = image("$STEAM_IMAGES$id/logo.png"),
+        )
+    }
 
     private fun open(url: String, key: String? = null): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -209,6 +311,12 @@ object Online {
 
     // ------------------------------------------------------------ libretro-thumbnails
 
+    private fun regionRank(file: String): Int {
+        val region = listOf("(France", "(Europe", "(World", "(USA").indexOfFirst { it in file }
+        val demo = if ("(Demo" in file || "(Beta" in file || "(Proto" in file) 100 else 0
+        return (if (region < 0) 10 else region) + demo
+    }
+
     fun libretro(system: String?, name: String): Found {
         val folder = libretroSystems[system] ?: return Found()
         val base = LIBRETRO + Uri.encode(folder) + "/"
@@ -221,12 +329,7 @@ object Online {
         }
         val target = norm(name)
         if (target.isEmpty()) return Found()
-        fun score(f: String): Int {
-            val region = listOf("(France", "(Europe", "(World", "(USA").indexOfFirst { it in f }
-            val demo = if ("(Demo" in f || "(Beta" in f || "(Proto" in f) 100 else 0
-            return (if (region < 0) 10 else region) + demo
-        }
-        val match = files.filter { norm(it.removeSuffix(".png")) == target }.minByOrNull { score(it) }
+        val match = files.filter { norm(it.removeSuffix(".png")) == target }.minByOrNull { regionRank(it) }
             ?: return Found()
         val file = Uri.encode(match)
         return Found(

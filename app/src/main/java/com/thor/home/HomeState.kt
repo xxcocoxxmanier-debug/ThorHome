@@ -368,6 +368,8 @@ object HomeState {
             var found = Found()
             fun wants(s: ScrapeSource) = source == s || source == ScrapeSource.AUTO
             if (wants(ScrapeSource.LIBRETRO)) found += attempt { Online.libretro(system, name) }
+            // Applis et jeux Android : la boutique Steam, sans compte
+            if (source == ScrapeSource.AUTO && system == null) found += attempt { Online.steam(name) }
             if (wants(ScrapeSource.STEAMGRID) && (found.cover == null || found.hero == null || found.logo == null)) {
                 found += attempt { Online.steamGrid(name, _sgdbKey.value) }
             }
