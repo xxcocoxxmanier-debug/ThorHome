@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -302,6 +303,40 @@ object Online {
         )
     }
 
+    // ------------------------------------------------------------ Nintendo (remplissage automatique)
+
+    /** Jaquette et grande image officielles, uniquement pour un titre identique. */
+    fun nintendo(system: String?, name: String): Found {
+        if (system !in nintendoSystems) return Found()
+        val clean = Titles.clean(name)
+        val json = text(
+            "https://searching.nintendo-europe.com/fr/select?fq=type%3AGAME&rows=20&wt=json&q=" +
+                URLEncoder.encode(clean, "UTF-8")
+        ) ?: return Found()
+        val game = objects(JSONObject(json).optJSONObject("response")?.optJSONArray("docs"))
+            .firstOrNull { closeness(clean, it.optString("title")) == 0 && onSystem(it, system) } ?: return Found()
+        fun image(field: String): ByteArray? {
+            val url = game.optString(field)
+            if (url.isBlank()) return null
+            return download(if (url.startsWith("//")) "https:$url" else url)
+        }
+        return Found(cover = image("image_url"), hero = image("image_url_h2x1_s"))
+    }
+
+    /** Évite de prendre la jaquette Switch d'un jeu 3DS qui porte le même nom. */
+    private fun onSystem(game: JSONObject, system: String?): Boolean {
+        val names = game.optJSONArray("system_names_txt")?.toString()?.lowercase() ?: return true
+        val wanted = when (system) {
+            "n3ds" -> "3ds"
+            "nds" -> "nintendo ds"
+            "wiiu" -> "wii u"
+            "switch" -> "switch"
+            "wii" -> "\"wii\""
+            else -> return false
+        }
+        return wanted in names
+    }
+
     // ------------------------------------------------------------ propositions au choix
 
     /** En dessous de ce nombre, on élargit la recherche (titre sans sous-titre, puis début du titre). */
@@ -363,11 +398,16 @@ object Online {
 
         sources.map { (source, find) ->
             async(Dispatchers.IO) {
-                try {
-                    onBatch(source, find(), null)
+                var error: String? = null
+                val found = try {
+                    find()
                 } catch (e: Exception) {
-                    onBatch(source, emptyList(), e.message ?: e.javaClass.simpleName)
+                    error = e.message ?: e.javaClass.simpleName
+                    emptyList()
                 }
+                // Recherche remplacée ou fenêtre fermée : ne pas écraser les nouveaux résultats
+                ensureActive()
+                onBatch(source, found, error)
             }
         }.awaitAll()
     }

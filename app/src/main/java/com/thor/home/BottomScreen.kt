@@ -194,7 +194,7 @@ fun BottomScreen() {
 
     // Tout ce que l'accueil sait afficher, retrouvé par identifiant
     val items = remember(apps, romItems, romFolders) {
-        (apps + romItems + romFolders + allAppsFolder(apps.size) + imageToolItem()).associateBy { it.pkg }
+        (apps + romItems + romFolders + allAppsFolder(apps.size) + imageToolItem() + searchToolItem() + randomToolItem()).associateBy { it.pkg }
     }
     val folderList = openFolder?.let { key ->
         if (key == "apps") apps else HomeState.folderContent(key, romItems)
@@ -210,7 +210,7 @@ fun BottomScreen() {
             dockApps = wanted.filter { it in items },
         )
         HomeLayout.addNewConsoles(
-            listOf(IMAGE_TOOL) +
+            listOf(IMAGE_TOOL, SEARCH_TOOL, RANDOM_TOOL) +
                 romFolders.map { it.pkg }.filter { it !in setOf("folder:fav", "folder:recent", "folder:top") }
         )
     }
@@ -227,6 +227,8 @@ fun BottomScreen() {
     var showAi by rememberSaveable { mutableStateOf(false) }
     var showImages by rememberSaveable { mutableStateOf(false) }
     var showFolderStyles by rememberSaveable { mutableStateOf(false) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var showRandom by rememberSaveable { mutableStateOf(false) }
     val romPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             val (name, system) = HomeState.describeRom(uri)
@@ -249,7 +251,14 @@ fun BottomScreen() {
         pendingWidget = ""
     }
     val actions = HomeActions(
-        open = { item -> if (item.pkg == IMAGE_TOOL) showImages = true else HomeState.launch(ctx, item) },
+        open = { item ->
+            when (item.pkg) {
+                IMAGE_TOOL -> showImages = true
+                SEARCH_TOOL -> showSearch = true
+                RANDOM_TOOL -> showRandom = true
+                else -> HomeState.launch(ctx, item)
+            }
+        },
         options = { id -> optionsFor = id },
         add = { p, x, y -> addAt = "$p,$x,$y" },
     )
@@ -312,6 +321,8 @@ fun BottomScreen() {
         ) { HomeState.toggleScrape() },
         SettingEntry("🔍", "Trouver les images (outil)") { showImages = true },
         SettingEntry("🗂️", "Icônes des dossiers consoles") { showFolderStyles = true },
+        SettingEntry("🔎", "Chercher un jeu") { showSearch = true },
+        SettingEntry("🎲", "Jeu au hasard") { showRandom = true },
         SettingEntry("🧭", "Source des images : ${source.label}") { HomeState.cycleScrapeSource() },
         SettingEntry("🗝️", "Clé SteamGridDB : ${if (sgdbKey.isBlank()) "à saisir" else "OK"}") { showSgdb = true },
         SettingEntry("🩺", "Diagnostic des écrans") { HomeState.noteRomMessage(Screens.report(ctx)) },
@@ -741,6 +752,8 @@ fun BottomScreen() {
     }
 
     if (showImages) ImageToolDialog(onDismiss = { showImages = false })
+    if (showSearch) SearchDialog(onDismiss = { showSearch = false })
+    if (showRandom) RandomGameDialog(onDismiss = { showRandom = false })
     if (showFolderStyles) FolderStyleDialog(onDismiss = { showFolderStyles = false })
 
     if (showAi) {
