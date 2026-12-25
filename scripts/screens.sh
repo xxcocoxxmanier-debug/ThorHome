@@ -1,0 +1,56 @@
+#!/bin/sh
+# Lance Thor Home sur un Android virtuel, le pilote à la « manette » et prend des captures.
+mkdir -p shots
+shot() { sleep "${2:-3}"; adb exec-out screencap -p > "shots/$1.png"; adb shell dumpsys window | grep -E "mCurrentFocus" > "shots/$1.txt"; }
+pad() { for k in "$@"; do adb shell input gamepad keyevent "KEYCODE_$k"; sleep 1; done; }
+key() { for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; sleep 1; done; }
+
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+for f in "3ds/Pokemon Soleil.3ds" "3ds/Super Mario 3D Land.3ds" "gba/Metroid Fusion.gba" "gba/Golden Sun.gba" \
+         "snes/Super Metroid.sfc" "psx/Crash Bandicoot.chd" "n64/Mario Kart 64.z64"; do
+  adb shell "mkdir -p '/sdcard/ROMs/${f%/*}' && echo test > '/sdcard/ROMs/$f'"
+done
+adb shell appops set --uid com.thor.home MANAGE_EXTERNAL_STORAGE allow
+adb shell settings put secure immersive_mode_confirmations confirmed
+
+# Taille proche de l'écran du bas de la Thor
+adb shell wm size 1240x1080
+adb shell wm density 320
+adb logcat -c
+adb shell am start -W -n com.thor.home/.MainActivity
+shot 01-demarrage 15
+pad BUTTON_R1; pad BUTTON_L1
+shot 02-accueil
+key DPAD_RIGHT DPAD_DOWN
+shot 03-curseur
+pad BUTTON_X
+shot 04-options
+key BACK
+pad BUTTON_START
+shot 05-menu-rapide
+key BACK
+key DPAD_LEFT DPAD_UP DPAD_LEFT DPAD_UP
+pad BUTTON_A
+shot 06-ouvrir
+key BACK
+pad BUTTON_R1
+shot 07-boutique 5
+pad BUTTON_R1
+shot 08-reglages
+pad BUTTON_R2
+shot 09-reglages-jeux
+pad BUTTON_L1 BUTTON_L1
+pad BUTTON_R2
+shot 10-accueil-page2
+
+# Deux écrans : un second écran virtuel plus grand, comme l'écran du haut
+adb shell settings put global overlay_display_devices 1920x1080/320
+sleep 5
+adb shell am force-stop com.thor.home
+adb shell am start -W -n com.thor.home/.MainActivity
+shot 11-deux-ecrans 12
+key DPAD_RIGHT
+shot 12-deux-ecrans-curseur
+adb shell dumpsys activity activities | grep -E "Display #|ResumedActivity|thor.home" > shots/activites.txt
+adb logcat -d AndroidRuntime:E ThorHome:V '*:S' > shots/erreurs.txt
+exit 0

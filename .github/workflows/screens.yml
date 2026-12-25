@@ -1,0 +1,51 @@
+name: Captures d'écran (Android virtuel)
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'scripts/screens.sh', '.github/workflows/screens.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compiler l'APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Activer KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Lancer l'application et photographier
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: sh scripts/screens.sh
+      - name: Déposer les captures sur la branche « captures »
+        if: always()
+        run: |
+          [ -d shots ] || exit 0
+          cp -r shots /tmp/shots
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan captures
+          git rm -rfq .
+          cp /tmp/shots/* .
+          git add ./*.png ./*.txt
+          git commit -qm "Captures de ${GITHUB_SHA}"
+          git push -qf origin captures
