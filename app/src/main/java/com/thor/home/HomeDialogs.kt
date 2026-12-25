@@ -205,7 +205,7 @@ private val thumbCache = object : LruCache<String, ImageBitmap>(32 * 1024) {
 
 /** Vignette d'une image proposée en ligne. */
 @Composable
-private fun Thumb(c: Candidate, modifier: Modifier, ratio: Float, focus: FocusRequester?, onPick: () -> Unit) {
+private fun Thumb(c: Candidate, modifier: Modifier, ratio: Float, focus: FocusRequester?, crop: Boolean, onPick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val image by produceState(thumbCache.get(c.preview), c.preview) {
         if (value != null) return@produceState
@@ -238,7 +238,7 @@ private fun Thumb(c: Candidate, modifier: Modifier, ratio: Float, focus: FocusRe
         contentAlignment = Alignment.Center,
     ) {
         val img = image
-        if (img != null) Image(img, c.source, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
+        if (img != null) Image(img, c.source, contentScale = if (crop) ContentScale.Crop else ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
         else Text("…", color = Muted)
         Text(c.source, color = Muted, fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomCenter))
     }
@@ -253,13 +253,16 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf(item.label) }
     var query by rememberSaveable { mutableStateOf(item.label) }
     var status by remember { mutableStateOf("") }
-    val results by produceState<SearchResult?>(null, query) {
+    // Pour la tuile, on cherche d'abord des icônes ; un bouton passe aux jaquettes
+    var icons by rememberSaveable { mutableStateOf(true) }
+    val searchSlot = if (slot == UserImages.TILE && icons) Online.ICON else slot
+    val results by produceState<SearchResult?>(null, query, searchSlot) {
         value = null
         withContext(Dispatchers.IO) {
-            Online.candidates(HomeState.systemOf(item.pkg), query, slot, key) { value = it }
+            Online.candidates(HomeState.systemOf(item.pkg), query, searchSlot, key) { value = it }
         }
     }
-    val first = remember(query) { FocusRequester() }
+    val first = remember(query, searchSlot) { FocusRequester() }
 
     fun keep(url: String) {
         status = "Téléchargement…"
@@ -297,8 +300,14 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
         }
         if (status.isNotEmpty()) Text(status, color = Accent, fontSize = 12.sp)
         // Les grandes images sont larges : deux par ligne, au format paysage
-        val columns = if (slot == UserImages.TILE) 3 else 2
-        val ratio = if (slot == UserImages.TILE) 0.8f else 16f / 9f
+        if (slot == UserImages.TILE) {
+            ChoiceRow(if (icons) "🔲  Icônes" else "🃏  Jaquettes", trailing = if (icons) "Voir les jaquettes ›" else "Voir les icônes ›") {
+                icons = !icons
+            }
+        }
+        val square = searchSlot == Online.ICON
+        val columns = if (square) 4 else if (slot == UserImages.TILE) 3 else 2
+        val ratio = if (square) 1f else if (slot == UserImages.TILE) 0.8f else 16f / 9f
         val list = results?.images.orEmpty()
         val searching = results?.done != true
         Text(
@@ -320,7 +329,7 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(list, key = { _, c -> c.url }) { i, c ->
-                Thumb(c, Modifier.fillMaxWidth(), ratio, if (i == 0) first else null) { keep(c.url) }
+                Thumb(c, Modifier.fillMaxWidth(), ratio, if (i == 0) first else null, square) { keep(c.url) }
             }
             // Ce que chaque source a répondu, en bas de liste
             item(span = { GridItemSpan(maxLineSpan) }) {

@@ -2,6 +2,14 @@ package com.thor.home
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
+import android.graphics.Shader
+import android.graphics.RectF
+import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Bitmap
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -160,7 +168,8 @@ object Online {
     }
 
     fun download(url: String): ByteArray? =
-        runCatching { fetchImage(url) }.getOrNull() ?: mirror(url)?.let { runCatching { fetchImage(it) }.getOrNull() }
+        if (url.startsWith(LOGO_ICON)) runCatching { logoIcon(url) }.getOrNull()
+        else runCatching { fetchImage(url) }.getOrNull() ?: mirror(url)?.let { runCatching { fetchImage(it) }.getOrNull() }
 
     /** Vrai si l'adresse existe : évite de proposer des images vides. */
     private fun exists(url: String): Boolean {
@@ -337,6 +346,123 @@ object Online {
         return wanted in names
     }
 
+    // ------------------------------------------------------------ icônes
+
+    /** Emplacement de recherche « icône » : l'image choisie va sur la tuile. */
+    const val ICON = "icon"
+
+    private const val LOGO_ICON = "logo-icon:"
+
+    /** Fonds proposés sous un logo : teinte, saturation, clarté du haut. */
+    private val iconBacks = listOf(
+        Triple(220f, 0.65f, 0.45f), Triple(350f, 0.70f, 0.70f), Triple(0f, 0f, 0.12f), Triple(0f, 0f, 0.97f),
+        Triple(150f, 0.65f, 0.55f), Triple(35f, 0.85f, 0.90f),
+    )
+
+    /** Dessine l'icône « logo-icon:<fond>:<adresse du logo> » : le logo centré sur un dégradé. */
+    private fun logoIcon(spec: String): ByteArray? {
+        val rest = spec.removePrefix(LOGO_ICON)
+        val (hue, sat, value) = iconBacks[rest.substringBefore(':').toInt()]
+        val bytes = download(rest.substringAfter(':')) ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > 1000) sample *= 2
+        val logo = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return null
+        val size = 512
+        val icon = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(icon)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, size.toFloat(),
+            Color.HSVToColor(floatArrayOf(hue, sat, value)),
+            Color.HSVToColor(floatArrayOf(hue, sat, value * 0.55f)),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
+        paint.shader = null
+        val scale = minOf(440f / logo.width, 360f / logo.height)
+        val w = logo.width * scale
+        val h = logo.height * scale
+        // Ombre légère pour que le logo ressorte sur tous les fonds
+        paint.setShadowLayer(14f, 0f, 6f, Color.argb(110, 0, 0, 0))
+        canvas.drawBitmap(logo, null, RectF((size - w) / 2, (size - h) / 2, (size + w) / 2, (size + h) / 2), paint)
+        val out = ByteArrayOutputStream()
+        icon.compress(Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
+    }
+
+    /** Les meilleurs logos trouvés, chacun proposé sur plusieurs fonds. */
+    private suspend fun logoIcons(system: String?, name: String, sgdbKey: String): List<Candidate> {
+        val logos = ArrayList<String>()
+        fun attempt(find: () -> List<String>) = runCatching { logos.addAll(find()) }
+        libretroSystems[system]?.let { folder ->
+            runCatching {
+                logos.addAll(existing(matches(folder, name).take(6).map { libretroUrl(folder, "Named_Logos", it.first) }).take(2))
+            }
+        }
+        if (sgdbKey.isNotBlank()) attempt { gridImages(name, UserImages.LOGO, sgdbKey).take(3).map { it.url } }
+        runCatching { logos.addAll(existing(steamIds(name).take(3).map { "$STEAM_IMAGES${it.first}/logo.png" })) }
+        attempt { gogImages(name, UserImages.LOGO).take(2).map { it.url } }
+        // Le premier logo sur tous les fonds, les suivants sur deux
+        return logos.distinct().take(6).flatMapIndexed { i, logo ->
+            val backs = if (i == 0) iconBacks.indices.toList() else listOf((i * 2) % 6, (i * 2 + 1) % 6)
+            backs.map { Candidate("$LOGO_ICON$it:$logo", "Logos en icône") }
+        }
+    }
+
+    /** Icônes des applis et jeux mobiles, dans les boutiques française et américaine. */
+    private fun appStoreIcons(name: String): List<Candidate> {
+        val urls = listOf("fr", "us").flatMap { country ->
+            val json = text(
+                "https://itunes.apple.com/search?entity=software&limit=50&country=$country&term=" +
+                    URLEncoder.encode(name, "UTF-8")
+            ) ?: return@flatMap emptyList<String>()
+            objects(JSONObject(json).optJSONArray("results"))
+                .filter { closeness(name, it.optString("trackName").split(':', '-', '–').first()) != null }
+                .take(15)
+                .map { it.optString("artworkUrl512") }
+        }
+        return candidatesOf("App Store", urls.filter { it.isNotBlank() }.distinct())
+    }
+
+    private fun nintendoIcons(name: String): List<Candidate> {
+        val urls = listOf("fr", "en").flatMap { lang ->
+            val json = text(
+                "https://searching.nintendo-europe.com/$lang/select?fq=type%3AGAME&rows=40&wt=json&q=" +
+                    URLEncoder.encode(name, "UTF-8")
+            ) ?: return@flatMap emptyList<String>()
+            objects(JSONObject(json).optJSONObject("response")?.optJSONArray("docs"))
+                .mapNotNull { d -> closeness(name, d.optString("title"))?.let { d to it } }
+                .sortedBy { it.second }
+                .take(20)
+                .map { it.first.optString("image_url_sq_s") }
+                .filter { it.isNotBlank() }
+                .map { if (it.startsWith("//")) "https:$it" else it }
+        }
+        return candidatesOf("Nintendo", urls.distinct())
+    }
+
+    /** Icônes et jaquettes carrées faites par la communauté. */
+    private fun gridIcons(name: String, key: String): List<Candidate> {
+        val json = text(SGDB + "search/autocomplete/" + Uri.encode(name), key) ?: return emptyList()
+        val games = objects(JSONObject(json).optJSONArray("data"))
+            .mapNotNull { g -> closeness(name, g.optString("name"))?.let { g.optLong("id") to it } }
+            .sortedBy { it.second }
+            .take(3)
+        return games.flatMap { (id, _) ->
+            listOf("grids/game/$id?dimensions=512x512,1024x1024", "icons/game/$id").flatMap { path ->
+                val answer = text(SGDB + path, key)
+                objects(answer?.let { JSONObject(it).optJSONArray("data") }).take(30).mapNotNull { o ->
+                    val url = o.optString("url")
+                    if (url.isBlank()) null
+                    else Candidate(url, "SteamGridDB", o.optString("thumb").ifBlank { url })
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------ propositions au choix
 
     /** En dessous de ce nombre, on élargit la recherche (titre sans sous-titre, puis début du titre). */
@@ -385,6 +511,17 @@ object Online {
     ) = coroutineScope {
         val sources = ArrayList<Pair<String, suspend () -> List<Candidate>>>()
         fun add(source: String, find: suspend () -> List<Candidate>) = sources.add(source to find)
+        if (slot == ICON) {
+            // Recherche d'icônes : des images carrées, puis des logos posés sur un fond
+            add("App Store") { appStoreIcons(name) }
+            if (system == null || system in nintendoSystems) add("Nintendo") { nintendoIcons(name) }
+            if (sgdbKey.isNotBlank()) add("SteamGridDB") { gridIcons(name, sgdbKey) }
+            add("Logos en icône") { logoIcons(system, name, sgdbKey) }
+            if (system in libretroSystems) add("Jaquettes") { libretroImages(system, name, UserImages.TILE).take(9) }
+            add("Steam") { steamImages(name, UserImages.TILE).take(6) }
+            runSources(sources, onBatch)
+            return@coroutineScope
+        }
         if (system in libretroSystems) add("Libretro") { libretroImages(system, name, slot) }
         if (sgdbKey.isNotBlank()) add("SteamGridDB") { gridImages(name, slot, sgdbKey) }
         if (slot != UserImages.LOGO && (system == null || system in nintendoSystems))
@@ -396,6 +533,13 @@ object Online {
         if (slot != UserImages.LOGO && system == null) add("Apple") { appleImages(name, slot) }
         add("Wikipédia") { wikiImages(name, slot) }
 
+        runSources(sources, onBatch)
+    }
+
+    private suspend fun runSources(
+        sources: List<Pair<String, suspend () -> List<Candidate>>>,
+        onBatch: (source: String, found: List<Candidate>, error: String?) -> Unit,
+    ): Unit = coroutineScope {
         sources.map { (source, find) ->
             async(Dispatchers.IO) {
                 var error: String? = null
