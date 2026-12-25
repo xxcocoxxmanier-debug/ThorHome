@@ -3,6 +3,7 @@ package com.thor.home
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,16 +34,19 @@ private val toolIcon: ImageBitmap by lazy {
         strokeWidth = 14f
         strokeCap = Paint.Cap.ROUND
     }
-    // Une loupe
-    canvas.drawCircle(84f, 84f, 52f, paint)
-    canvas.drawLine(124f, 124f, 164f, 164f, paint)
+    // Un cadre avec une montagne et un soleil
+    canvas.drawRoundRect(26f, 40f, 166f, 152f, 18f, 18f, paint)
     paint.style = Paint.Style.FILL
+    canvas.drawPath(
+        Path().apply { moveTo(42f, 138f); lineTo(80f, 90f); lineTo(104f, 118f); lineTo(124f, 100f); lineTo(152f, 138f); close() },
+        paint,
+    )
     paint.color = 0xFF5CE1E6.toInt()
-    canvas.drawCircle(68f, 68f, 14f, paint)
+    canvas.drawCircle(128f, 72f, 13f, paint)
     bmp.asImageBitmap()
 }
 
-fun imageToolItem() = AppItem(label = "Trouver les images", pkg = IMAGE_TOOL, icon = toolIcon, isGame = false)
+fun imageToolItem() = AppItem(label = "Images", pkg = IMAGE_TOOL, icon = toolIcon, isGame = false)
 
 private val slots = listOf(
     UserImages.TILE to "Tuile (jaquette)",

@@ -899,7 +899,7 @@ object HomeState {
                 auto && list.size == before -> ""
                 list.isEmpty() ->
                     "Aucune ROM trouvée. Range-les dans des dossiers nommés d'après la console (psp, gba, switch…)"
-                auto -> "${list.size} ROM(s) : ${list.size - before} de différence depuis le dernier scan"
+                auto -> if (list.size > before) "${list.size - before} nouveau(x) jeu(x) trouvé(s)" else "Bibliothèque mise à jour : ${list.size} jeu(x)"
                 else -> "${list.size} ROM(s) trouvée(s)"
             }
         }

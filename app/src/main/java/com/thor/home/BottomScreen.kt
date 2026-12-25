@@ -48,6 +48,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -144,6 +145,7 @@ fun BottomScreen() {
     val openFolder by HomeState.openFolder.collectAsStateWithLifecycle()
     val romFolder by HomeState.romFolder.collectAsStateWithLifecycle()
     val romMessage by HomeState.romMessage.collectAsStateWithLifecycle()
+    val moving by HomeState.movingId.collectAsStateWithLifecycle()
     // Sélecteur de dossier Android (SAF) pour choisir où sont les ROMs
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) HomeState.setRomFolder(uri)
@@ -443,10 +445,13 @@ fun BottomScreen() {
             }
             .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
-        // ---- En-tête : titre + batterie/heure
+        // ---- En-tête : titre, onglets et état sur une seule ligne, pour laisser la place au contenu
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(
+                if (palette.tabs == TabStyle.PILLS) 6.dp else 10.dp,
+            ),
         ) {
             Box(
                 Modifier
@@ -454,40 +459,22 @@ fun BottomScreen() {
                     .clip(RoundedCornerShape(50))
                     .background(Accent)
             )
-            Spacer(Modifier.width(8.dp))
-            Text("Thor Home", color = Txt, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Thor", color = Txt, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Spacer(Modifier.weight(1f))
-            if (scrape.running) {
-                Text("🖼️ ${scrape.done}/${scrape.total}    ", color = Accent, fontSize = 13.sp)
-            }
-            val battery = if (status.battery >= 0) "🔋 ${status.battery}%    " else ""
-            Text("$battery${status.time}", color = Txt, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        }
-
-        Spacer(Modifier.size(10.dp))
-
-        // ---- Onglets
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(
-                if (palette.tabs == TabStyle.PILLS) 8.dp else 14.dp,
-                Alignment.CenterHorizontally,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
             tabs.forEachIndexed { i, t ->
                 val active = i == tabIndex
                 if (palette.tabs == TabStyle.PILLS) {
                     Text(
                         text = t.label,
                         color = if (active) Bg else Txt,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(if (active) Accent else Panel)
                             .clickable { tabIndex = i }
-                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 } else {
                     // Onglets "texte" : titre + petit trait sous l'onglet actif
@@ -514,9 +501,15 @@ fun BottomScreen() {
                     }
                 }
             }
+            Spacer(Modifier.weight(1f))
+            if (scrape.running) {
+                Text("🖼️ ${scrape.done}/${scrape.total}", color = Accent, fontSize = 12.sp, maxLines = 1)
+            }
+            val battery = if (status.battery >= 0) "🔋 ${status.battery}%  " else ""
+            Text("$battery${status.time}", color = Txt, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
 
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.size(8.dp))
 
         // ---- Boutique : catégorie affichée (toucher ou L2 / R2)
         if (tabs[tabIndex] == Tab.STORE) {
@@ -579,54 +572,22 @@ fun BottomScreen() {
                 Tab.STORE -> {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(140.dp),
+                        // Marge pour que la carte sélectionnée, agrandie, ne soit pas coupée
+                        contentPadding = PaddingValues(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        // Première tuile : télécharger / actualiser le catalogue en ligne
-                        item(key = "catalog") {
-                            Tile(
-                                label = if (hasCatalog) "Actualiser le catalogue" else "Ajouter un catalogue en ligne",
-                                glyph = if (hasCatalog) "🔄" else "🌐",
-                                icon = null,
-                                focusRequester = firstFocus,
-                                onFocus = { HomeState.select(null) },
-                                onClick = { if (hasCatalog) HomeState.refreshThemes() else showCatalog = true },
-                                // X : changer l'adresse du catalogue
-                                onX = { showCatalog = true },
-                            )
-                        }
-                        item(key = "ai") {
-                            Tile(
-                                label = "Créer un fond par IA",
-                                glyph = "✨",
-                                icon = null,
-                                focusRequester = null,
-                                onFocus = { HomeState.select(null) },
-                                onClick = { showAi = true },
-                                onX = null,
-                            )
-                        }
-                        item(key = "folders") {
-                            Tile(
-                                label = "Icônes des dossiers",
-                                glyph = "🗂️",
-                                icon = null,
-                                focusRequester = null,
-                                onFocus = { HomeState.select(null) },
-                                onClick = { showFolderStyles = true },
-                                onX = null,
-                            )
-                        }
-                        item(key = "create") {
-                            Tile(
-                                label = "Créer mon thème",
-                                glyph = "🎨",
-                                icon = null,
-                                focusRequester = null,
-                                onFocus = { HomeState.select(null) },
-                                onClick = { editorName = null; showEditor = true },
-                                onX = null,
-                            )
+                        // Les actions tiennent sur une ligne : les thèmes restent visibles dessous
+                        item(key = "actions", span = { GridItemSpan(maxLineSpan) }) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StoreAction("✨", "Fond par IA", Modifier.weight(1f), firstFocus) { showAi = true }
+                                StoreAction("🎨", "Mon thème", Modifier.weight(1f)) { editorName = null; showEditor = true }
+                                StoreAction("🗂️", "Dossiers", Modifier.weight(1f)) { showFolderStyles = true }
+                                StoreAction(
+                                    if (hasCatalog) "🔄" else "🌐", "Catalogue", Modifier.weight(1f),
+                                    onX = { showCatalog = true },
+                                ) { if (hasCatalog) HomeState.refreshThemes() else showCatalog = true }
+                            }
                         }
                         itemsIndexed(shownThemes, key = { _, t -> "t_" + t.name }) { _, t ->
                             ThemeCard(
@@ -652,8 +613,23 @@ fun BottomScreen() {
             }
         }
 
+        // Les messages disparaissent tout seuls (plus longtemps s'ils sont longs)
+        LaunchedEffect(romMessage, moving) {
+            if (romMessage.isNotBlank() && moving == null) {
+                delay(if (romMessage.length > 90) 20_000L else 6_000L)
+                HomeState.noteRomMessage("")
+            }
+        }
+        var hiddenScrapeMessage by rememberSaveable { mutableStateOf("") }
+        LaunchedEffect(scrape.message, scrape.running) {
+            if (scrape.message.isNotBlank() && !scrape.running) {
+                delay(8_000)
+                hiddenScrapeMessage = scrape.message
+            }
+        }
+
         // ---- Résultat du scraper (le cas échéant)
-        if (scrape.message.isNotBlank() && !scrape.running) {
+        if (scrape.message.isNotBlank() && !scrape.running && scrape.message != hiddenScrapeMessage) {
             Text(
                 text = scrape.message,
                 color = Accent,
@@ -1017,6 +993,43 @@ private fun ScraperDialog(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+/** Petit bouton d'action en haut de la boutique. */
+@Composable
+private fun StoreAction(
+    glyph: String,
+    label: String,
+    modifier: Modifier,
+    focus: FocusRequester? = null,
+    onX: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) HomeState.select(null)
+            }
+            .onKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) false
+                else if (e.key == Key.ButtonA) { onClick(); true }
+                else if (e.key == Key.ButtonX && onX != null) { onX(); true }
+                else false
+            }
+            .clip(shape)
+            .background(if (focused) PanelFocus else Panel)
+            .border(if (focused) 3.dp else 1.dp, if (focused) Accent else Txt.copy(alpha = 0.08f), shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(glyph, fontSize = 20.sp)
+        Text(label, color = Txt, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 private fun Tile(
     label: String,

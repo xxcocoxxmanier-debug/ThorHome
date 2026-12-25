@@ -65,8 +65,8 @@ private val randomIcon: ImageBitmap by lazy {
     }
 }
 
-fun searchToolItem() = AppItem(label = "Chercher un jeu", pkg = SEARCH_TOOL, icon = searchIcon, isGame = false)
-fun randomToolItem() = AppItem(label = "Jeu au hasard", pkg = RANDOM_TOOL, icon = randomIcon, isGame = false)
+fun searchToolItem() = AppItem(label = "Chercher", pkg = SEARCH_TOOL, icon = searchIcon, isGame = false)
+fun randomToolItem() = AppItem(label = "Au hasard", pkg = RANDOM_TOOL, icon = randomIcon, isGame = false)
 
 /** Sans accents ni majuscules, pour que « pokemon » trouve « Pokémon ». */
 private fun plain(text: String): String =

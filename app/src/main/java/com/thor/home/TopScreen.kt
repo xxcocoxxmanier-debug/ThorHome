@@ -265,7 +265,8 @@ private fun Details(s: AppItem, content: List<AppItem>, stat: HomeState.PlayStat
                         Image(
                             bitmap = it.rememberArt(),
                             contentDescription = it.label,
-                            contentScale = ContentScale.Crop,
+                            // Les jaquettes remplissent leur carte ; les icônes d'applis restent entières
+                            contentScale = if (it.pkg.startsWith("rom:")) ContentScale.Crop else ContentScale.Fit,
                             modifier = Modifier.size(width = 66.dp, height = 88.dp).clip(RoundedCornerShape(10.dp)),
                         )
                     }

@@ -43,14 +43,32 @@ pad BUTTON_L1 BUTTON_L1
 pad BUTTON_R2
 shot 10-accueil-page2
 
-# Deux écrans : un second écran virtuel plus grand, comme l'écran du haut
-adb shell settings put global overlay_display_devices 1920x1080/320
+# Dossier 3DS, options d'un jeu, recherche d'images en ligne
+adb shell am force-stop com.thor.home
+adb shell am start -W -n com.thor.home/.MainActivity
+sleep 10
+key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+pad BUTTON_A
+shot 11-dossier 5
+pad BUTTON_X
+shot 12-options-jeu
+key DPAD_DOWN DPAD_DOWN
+pad BUTTON_A
+shot 13-choix-image
+pad BUTTON_A
+shot 14-recherche 25
+
+# Vitrine en grand : écran principal 1920x1080, interface sur un second écran plus petit
+adb shell wm size 1920x1080
+adb shell settings put global overlay_display_devices 1240x1080/320
 sleep 5
 adb shell am force-stop com.thor.home
 adb shell am start -W -n com.thor.home/.MainActivity
-shot 11-deux-ecrans 12
-key DPAD_RIGHT
-shot 12-deux-ecrans-curseur
+sleep 12
+key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+shot 15-vitrine-dossier 5
+pad BUTTON_A
+shot 16-vitrine-jeu 5
 adb shell dumpsys activity activities | grep -E "Display #|ResumedActivity|thor.home" > shots/activites.txt
 adb logcat -d AndroidRuntime:E ThorHome:V '*:S' > shots/erreurs.txt
 exit 0

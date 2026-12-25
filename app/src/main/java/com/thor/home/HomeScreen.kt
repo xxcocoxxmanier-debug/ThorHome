@@ -100,7 +100,7 @@ private val appsIcon: ImageBitmap by lazy {
 }
 
 fun allAppsFolder(count: Int) = AppItem(
-    label = "Toutes les applis", pkg = "folder:apps", icon = appsIcon, isGame = false, system = "$count applications",
+    label = "Applis", pkg = "folder:apps", icon = appsIcon, isGame = false, system = "$count applications",
 )
 
 /** Ce que l'accueil demande à l'écran principal. */
