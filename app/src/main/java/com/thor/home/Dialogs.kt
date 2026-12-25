@@ -169,6 +169,8 @@ fun ItemOptionsDialog(item: AppItem, onDismiss: () -> Unit) {
         }
     }
     var choosing by rememberSaveable { mutableStateOf("") } // emplacement d'image à remplir
+    // Un dossier a parfois son icône dessinée en guise de tuile : ce n'est pas une image à retirer
+    val hasTile = (item.tile != null && item.tile !== item.icon) || item.cover != null || item.coverKey != null
     var online by rememberSaveable { mutableStateOf("") }
     fun fromFiles(s: String) {
         choosing = ""
@@ -190,6 +192,15 @@ fun ItemOptionsDialog(item: AppItem, onDismiss: () -> Unit) {
                 choosing = ""
             }
             ChoiceRow("📂  Depuis mes fichiers") { fromFiles(choosing) }
+            val filled = when (choosing) {
+                UserImages.HERO -> item.hero != null
+                UserImages.LOGO -> item.logo != null
+                else -> hasTile
+            }
+            if (filled) ChoiceRow("🗑️  Retirer cette image") {
+                HomeState.removeImages(item.pkg, choosing)
+                choosing = ""
+            }
             ChoiceRow("Annuler") { choosing = "" }
         }
         return
@@ -222,6 +233,13 @@ fun ItemOptionsDialog(item: AppItem, onDismiss: () -> Unit) {
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            // En tête de liste, pour la trouver tout de suite
+            if (hasTile || item.hero != null || item.logo != null) {
+                ChoiceRow("🗑️  Retirer les images (icône d'origine)") {
+                    HomeState.removeImages(item.pkg)
+                    onDismiss()
+                }
+            }
             if (!isFolder) {
                 ChoiceRow("✏️  Changer le nom", focusRequester = first) { editing = "name" }
                 ChoiceRow("📝  Écrire une description", trailing = if (item.desc.isNotEmpty()) "✓" else "") {
@@ -235,19 +253,13 @@ fun ItemOptionsDialog(item: AppItem, onDismiss: () -> Unit) {
             ChoiceRow(
                 "🖼️  Changer l'icône (image de la tuile)",
                 focusRequester = if (isFolder) first else null,
-                trailing = if (item.tile != null) "✓" else "",
+                trailing = if (hasTile) "✓" else "",
             ) { choosing = UserImages.TILE }
             ChoiceRow("🌄  Image en grand sur l'autre écran", trailing = if (item.hero != null) "✓" else "") {
                 choosing = UserImages.HERO
             }
             ChoiceRow("🔤  Logo sur l'autre écran", trailing = if (item.logo != null) "✓" else "") {
                 choosing = UserImages.LOGO
-            }
-            if (item.tile != null || item.hero != null || item.logo != null) {
-                ChoiceRow("♻️  Remettre les images d'origine") {
-                    UserImages.clear(item.pkg)
-                    HomeState.imagesChanged()
-                }
             }
             val onHome = HomeLayout.has(item.pkg)
             if (onHome) {

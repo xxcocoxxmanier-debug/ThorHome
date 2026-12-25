@@ -431,6 +431,22 @@ object HomeState {
         reload()
     }
 
+    /**
+     * Retire les images d'un élément, qu'elles aient été choisies ou trouvées en ligne.
+     * [slot] nul : toutes. Il reprend alors l'icône d'origine.
+     */
+    fun removeImages(id: String, slot: String? = null) {
+        UserImages.clear(id, slot)
+        // Images trouvées automatiquement, rangées avec les jaquettes
+        val key = coverKeyOf(id)
+        if (slot == null || slot == UserImages.TILE) File(coversDir, "$key.img").delete()
+        if (slot == null || slot == UserImages.HERO) File(coversDir, "$key.hero.img").delete()
+        if (slot == null || slot == UserImages.LOGO) File(coversDir, "$key.logo.img").delete()
+        coverCache.remove(key)
+        romCovers.remove(key)
+        imagesChanged()
+    }
+
     /** Posé par l'interface : remet le curseur manette sur une tuile. */
     @Volatile
     var restoreFocus: (() -> Unit)? = null

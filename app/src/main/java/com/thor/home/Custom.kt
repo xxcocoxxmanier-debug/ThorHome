@@ -99,8 +99,9 @@ object UserImages {
         }
     }
 
-    fun clear(id: String) {
-        val prefix = base(id) + "."
+    /** Efface les images d'un élément : toutes, ou seulement un emplacement. */
+    fun clear(id: String, slot: String? = null) {
+        val prefix = base(id) + "." + (slot?.let { "$it." } ?: "")
         dir.listFiles().orEmpty().filter { it.name.startsWith(prefix) }.forEach { it.delete() }
     }
 
