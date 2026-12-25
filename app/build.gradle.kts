@@ -15,7 +15,7 @@ android {
         // Sur GitHub, le numéro de compilation augmente à chaque fois : la mise à jour s'installe par-dessus
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build
-        versionName = "8.2.$build"
+        versionName = "8.3.$build"
     }
 
     // Clé fixe et personnelle, pour que chaque APK ait la même signature

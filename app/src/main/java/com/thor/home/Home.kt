@@ -37,6 +37,7 @@ object HomeLayout {
 
     private fun defaultSize(id: String): Pair<Int, Int> = when {
         id.startsWith("widget:android:") -> 2 to 2
+        id == "widget:last" -> 2 to 2
         id.startsWith("widget:") -> 2 to 1
         else -> 1 to 1
     }

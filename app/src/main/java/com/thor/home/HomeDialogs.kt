@@ -119,6 +119,7 @@ fun AddDialog(
                     entry(0, "🕒  Horloge", "widget:clock", null)
                     entry(1, "🔋  Batterie", "widget:battery", null)
                     entry(2, "↺  Derniers lancés", "widget:recent", null)
+                    entry(6, "▶  Dernier jeu (grand)", "widget:last", null)
                     entry(3, "🔍  Trouver les images", IMAGE_TOOL, null)
                     entry(4, "🔎  Chercher un jeu", SEARCH_TOOL, null)
                     entry(5, "🎲  Jeu au hasard", RANDOM_TOOL, null)

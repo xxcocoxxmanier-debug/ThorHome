@@ -109,7 +109,7 @@ private enum class Tab(val label: String) {
     SETTINGS("Réglages"),
 }
 
-private fun openSettings(ctx: Context, action: String) {
+internal fun openSettings(ctx: Context, action: String) {
     runCatching {
         ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -226,6 +226,7 @@ fun BottomScreen() {
     var showImages by rememberSaveable { mutableStateOf(false) }
     var showFolderStyles by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
+    var showQuick by rememberSaveable { mutableStateOf(false) }
     var showRandom by rememberSaveable { mutableStateOf(false) }
     val romPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -412,6 +413,7 @@ fun BottomScreen() {
             .onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown) {
                     when (e.key) {
+                        Key.ButtonStart -> { showQuick = true; true }
                         Key.ButtonL1 -> { tabIndex = (tabIndex + tabs.size - 1) % tabs.size; true }
                         Key.ButtonR1 -> { tabIndex = (tabIndex + 1) % tabs.size; true }
                         Key.ButtonB, Key.Back ->
@@ -691,24 +693,15 @@ fun BottomScreen() {
         }
 
         // ---- Aide manette
-        Text(
-            text = buildString {
-                when (tabs[tabIndex]) {
-                    Tab.STORE -> append("A appliquer · X modifier mon thème · L2/R2 catégorie · L1/R1 onglets")
-                    Tab.SETTINGS -> append("A changer · L2/R2 catégorie · L1/R1 onglets")
-                    Tab.HOME -> append(
-                        if (openFolder == null) "A ouvrir · X / Select : options ou ajouter · L2/R2 page · L1/R1 onglets"
-                        else "A lancer · X / Select paramètres · B retour · L2/R2 autre dossier"
-                    )
-                }
+        HintBar(
+            when (tabs[tabIndex]) {
+                Tab.STORE -> listOf("A" to "appliquer", "X" to "modifier", "L2" to "R2 catégorie", "L1" to "R1 onglets")
+                Tab.SETTINGS -> listOf("A" to "changer", "L2" to "R2 catégorie", "L1" to "R1 onglets", "START" to "menu")
+                Tab.HOME ->
+                    if (openFolder == null) listOf("A" to "ouvrir", "X" to "options", "Y" to "reprendre", "START" to "menu")
+                    else listOf("A" to "lancer", "X" to "options", "B" to "retour", "START" to "menu")
             },
-            color = Muted,
-            fontSize = 11.sp,
-            maxLines = 2,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            textAlign = TextAlign.Center,
+            Modifier.fillMaxWidth().padding(top = 8.dp),
         )
     }
 
@@ -797,6 +790,14 @@ fun BottomScreen() {
     }
 
     if (showImages) ImageToolDialog(onDismiss = { showImages = false })
+    if (showQuick) QuickMenu(
+        onSearch = { showSearch = true },
+        onRandom = { showRandom = true },
+        onImages = { showImages = true },
+        onStore = { tabIndex = tabs.indexOf(Tab.STORE) },
+        onSettings = { tabIndex = tabs.indexOf(Tab.SETTINGS) },
+        onDismiss = { showQuick = false },
+    )
     if (showSearch) SearchDialog(onDismiss = { showSearch = false })
     if (showRandom) RandomGameDialog(onDismiss = { showRandom = false })
     if (showFolderStyles) FolderStyleDialog(onDismiss = { showFolderStyles = false })

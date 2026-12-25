@@ -44,6 +44,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -185,6 +189,10 @@ private fun ThorWidget(id: String) {
             value = LocalTime.now()
         }
     }
+    if (id == "widget:last") {
+        LastPlayed(recent.firstOrNull { it.isGame } ?: recent.firstOrNull())
+        return
+    }
     Column(
         Modifier.fillMaxSize().padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -217,6 +225,32 @@ private fun ThorWidget(id: String) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Grand widget « Reprendre » : la jaquette du dernier jeu lancé. */
+@Composable
+private fun LastPlayed(item: AppItem?) {
+    val ctx = LocalContext.current
+    if (item == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Lance un jeu pour le retrouver ici", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
+        return
+    }
+    Box(Modifier.fillMaxSize().touch(item.pkg, { HomeState.launch(ctx, item) }, {})) {
+        Image(item.rememberArt(), item.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+                .padding(10.dp),
+        ) {
+            Text("▶ REPRENDRE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(
+                item.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -279,6 +313,7 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
     fun activate(id: String?) {
         click()
         if (id == null) actions.add(page, cx, cy.coerceAtLeast(0))
+        else if (id == "widget:last") HomeState.resumeLast(view.context)
         else items[id]?.let { actions.open(it) }
     }
 
@@ -463,10 +498,17 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
                         )
                     }
                     visible.filter { it.page == page && it.id != moving }.forEach { s ->
+                        val zoomed = cy >= 0 && moving == null && s.id == currentId
+                        val zoom by animateFloatAsState(if (zoomed) 1.07f else 1f, label = "zoom")
                         Box(
                             Modifier
                                 .offset(cell * s.x, cell * s.y)
                                 .size(cell * s.w, cell * s.h)
+                                .zIndex(if (zoomed) 1f else 0f)
+                                .graphicsLayer {
+                                    scaleX = zoom
+                                    scaleY = zoom
+                                }
                                 .padding(5.dp)
                                 .touch(s, { onCell(s.x, s.y, false) }, { onCell(s.x, s.y, true) }),
                         ) { SlotContent(s, items[s.id]) }
