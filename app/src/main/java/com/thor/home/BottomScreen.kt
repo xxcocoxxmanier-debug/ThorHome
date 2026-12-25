@@ -109,8 +109,6 @@ private enum class Tab(val label: String) {
     SETTINGS("Réglages"),
 }
 
-private data class SettingEntry(val glyph: String, val label: String, val action: () -> Unit)
-
 private fun openSettings(ctx: Context, action: String) {
     runCatching {
         ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -291,68 +289,120 @@ fun BottomScreen() {
         onDispose { HomeState.restoreFocus = null }
     }
 
+    var settingsPage by rememberSaveable { mutableStateOf(0) }
+    var confirmClear by remember { mutableStateOf(false) }
     val settings = listOf(
-        SettingEntry("📶", "Wi-Fi") { openSettings(ctx, Settings.ACTION_WIFI_SETTINGS) },
-        SettingEntry("🎧", "Bluetooth") { openSettings(ctx, Settings.ACTION_BLUETOOTH_SETTINGS) },
-        SettingEntry("🔊", "Son") { openSettings(ctx, Settings.ACTION_SOUND_SETTINGS) },
-        SettingEntry("🖥️", "Affichage") { openSettings(ctx, Settings.ACTION_DISPLAY_SETTINGS) },
-        SettingEntry("🔋", "Batterie") { openSettings(ctx, Settings.ACTION_BATTERY_SAVER_SETTINGS) },
-        SettingEntry("⚙️", "Android") { openSettings(ctx, Settings.ACTION_SETTINGS) },
-        SettingEntry("🏠", "Launcher par défaut") { openSettings(ctx, Settings.ACTION_HOME_SETTINGS) },
-        SettingEntry("🎮", "Jeux sur l'autre écran : ${if (gameOnTop) "ON" else "OFF"}") {
-            HomeState.setGameOnTop(!gameOnTop)
-        },
-        SettingEntry("🔝", "Home recentre l'autre écran : ${if (homeBringsTop) "ON" else "OFF"}") {
-            HomeState.setHomeBringsTop(!homeBringsTop)
-        },
-        SettingEntry("🔲", "Taille des tuiles : $tileSize") {
-            HomeState.cycleTileSize()
-        },
-        SettingEntry("✨", "Fonds animés : ${if (animationsOn) "ON" else "OFF"}") {
-            HomeState.setAnimations(!animationsOn)
-        },
-        SettingEntry("🔈", "Sons : ${if (soundsOn) "ON" else "OFF"}") {
-            HomeState.setSounds(!soundsOn)
-        },
-        SettingEntry(
-            "🖼️",
-            if (scrape.running) "Scraping ${scrape.done}/${scrape.total} (A : arrêter)"
-            else "Scraper jaquettes et descriptions ($missingCovers sans image)",
-        ) { HomeState.toggleScrape() },
-        SettingEntry("🔍", "Trouver les images (outil)") { showImages = true },
-        SettingEntry("🗂️", "Icônes des dossiers consoles") { showFolderStyles = true },
-        SettingEntry("🔎", "Chercher un jeu") { showSearch = true },
-        SettingEntry("🎲", "Jeu au hasard") { showRandom = true },
-        SettingEntry("🧭", "Source des images : ${source.label}") { HomeState.cycleScrapeSource() },
-        SettingEntry("🗝️", "Clé SteamGridDB : ${if (sgdbKey.isBlank()) "à saisir" else "OK"}") { showSgdb = true },
-        SettingEntry("🩺", "Diagnostic des écrans") { HomeState.noteRomMessage(Screens.report(ctx)) },
-        SettingEntry(
-            "📁",
-            "Dossier de ROMs : " + if (romFolder.isBlank()) "à choisir" else HomeState.romFolderName(romFolder),
-        ) { folderPicker.launch(null) },
-        SettingEntry("🗂️", "Ajouter des dossiers de ROMs un par un") { showFolders = true },
-        SettingEntry("🔎", "Chercher mes ROMs partout (mémoire + carte SD)") { HomeState.scanStorage() },
-        SettingEntry("🔍", "Scanner les ROMs (${romItems.size})") { HomeState.scanRoms() },
-        SettingEntry(
-            "🌐",
-            "Catalogue de thèmes : " + if (catalogUrl.isBlank()) "à saisir"
-            else catalogUrl.removePrefix("https://").substringBefore('/'),
-        ) { showCatalog = true },
-        SettingEntry("🕹️", "Émulateur par console") {
-            if (HomeState.romSystemsPresent().isEmpty()) HomeState.noteRomMessage("Scanne d'abord tes ROMs")
-            else showEmus = true
-        },
-        SettingEntry("🔑", "Identifiants ScreenScraper : ${if (creds.hasDev) "OK" else "à saisir"}") {
-            showScraper = true
-        },
-        SettingEntry("🗑️", "Supprimer les images trouvées en ligne") { HomeState.clearCovers() },
-        SettingEntry("🔄", "Inverser les écrans : ${if (swapOn) "ON" else "OFF"}") {
-            HomeState.setSwapScreens(!swapOn)
-        },
-        SettingEntry("🙈", "Apps masquées : $hiddenCount" + if (hiddenCount > 0) " (A : tout réafficher)" else "") {
-            HomeState.unhideAll()
-        },
+        SettingCategory(
+            "🎨", "Apparence",
+            listOf(
+                Setting("🖌️", "Thèmes", "Ouvrir la boutique : thèmes, fonds par IA, thème perso") {
+                    tabIndex = tabs.indexOf(Tab.STORE)
+                },
+                Setting("🗂️", "Icônes des dossiers", "12 styles pour les dossiers de consoles") { showFolderStyles = true },
+                Setting("🔲", "Taille des tuiles", "Plus petit = plus de colonnes", value = "$tileSize") {
+                    HomeState.cycleTileSize()
+                },
+                Setting("✨", "Fonds animés", "Couper pour économiser la batterie", toggle = animationsOn) {
+                    HomeState.setAnimations(!animationsOn)
+                },
+                Setting("🔈", "Sons", "Petits sons de navigation", toggle = soundsOn) { HomeState.setSounds(!soundsOn) },
+                Setting(
+                    "🌐", "Catalogue de thèmes", "Adresse où télécharger de nouveaux thèmes",
+                    value = if (catalogUrl.isBlank()) "à saisir" else catalogUrl.removePrefix("https://").substringBefore('/'),
+                ) { showCatalog = true },
+            ),
+        ),
+        SettingCategory(
+            "🎮", "Jeux",
+            listOf(
+                Setting(
+                    "📁", "Dossier de ROMs", "Le dossier principal de tes jeux",
+                    value = if (romFolder.isBlank()) "à choisir" else HomeState.romFolderName(romFolder),
+                ) { folderPicker.launch(null) },
+                Setting("➕", "Autres dossiers", "Ajouter des dossiers de consoles un par un") { showFolders = true },
+                Setting("🛰️", "Chercher partout", "Mémoire de la console et carte SD") { HomeState.scanStorage() },
+                Setting("🔄", "Scanner les ROMs", "Après avoir ajouté des jeux", value = "${romItems.size} jeux") {
+                    HomeState.scanRoms()
+                },
+                Setting("🕹️", "Émulateur par console", "Choisir quelle appli lance chaque console") {
+                    if (HomeState.romSystemsPresent().isEmpty()) HomeState.noteRomMessage("Scanne d'abord tes ROMs")
+                    else showEmus = true
+                },
+                Setting("🔎", "Chercher un jeu", "Par son nom, parmi les ROMs et les applis") { showSearch = true },
+                Setting("🎲", "Jeu au hasard", "Pour quand tu ne sais pas quoi lancer") { showRandom = true },
+            ),
+        ),
+        SettingCategory(
+            "🖼️", "Images",
+            listOf(
+                Setting("🔍", "Trouver les images", "Jeu par jeu : icônes, jaquettes, fonds, logos") { showImages = true },
+                Setting(
+                    "⚡", if (scrape.running) "Arrêter la recherche" else "Tout trouver",
+                    "Jaquettes et descriptions, automatiquement",
+                    value = if (scrape.running) "${scrape.done}/${scrape.total}" else "$missingCovers sans image",
+                ) { HomeState.toggleScrape() },
+                Setting("🧭", "Source automatique", "Utilisée par « Tout trouver »", value = source.label.substringBefore(" (")) {
+                    HomeState.cycleScrapeSource()
+                },
+                Setting(
+                    "🗝️", "Clé SteamGridDB", "Gratuite : beaucoup plus d'icônes et de fonds",
+                    value = if (sgdbKey.isBlank()) "à saisir" else "OK",
+                ) { showSgdb = true },
+                Setting(
+                    "🔑", "ScreenScraper", "Identifiants, seulement pour cette source",
+                    value = if (creds.hasDev) "OK" else "non saisi",
+                ) { showScraper = true },
+                Setting(
+                    "🗑️", "Supprimer les images en ligne", "Tes images personnelles ne sont pas touchées",
+                    value = if (confirmClear) "A pour confirmer" else "",
+                ) {
+                    if (confirmClear) HomeState.clearCovers()
+                    confirmClear = !confirmClear
+                },
+            ),
+        ),
+        SettingCategory(
+            "🖥️", "Écrans",
+            listOf(
+                Setting("🎮", "Jeux sur l'autre écran", "Lancer les jeux sur l'écran du haut", toggle = gameOnTop) {
+                    HomeState.setGameOnTop(!gameOnTop)
+                },
+                Setting("🔝", "Accueil recentre le haut", "Le bouton Home ramène aussi la vitrine", toggle = homeBringsTop) {
+                    HomeState.setHomeBringsTop(!homeBringsTop)
+                },
+                Setting("🔃", "Inverser les écrans", "Si l'interface est sur le mauvais écran", toggle = swapOn) {
+                    HomeState.setSwapScreens(!swapOn)
+                },
+                Setting("🩺", "Diagnostic des écrans", "Affiche ce que la console détecte") {
+                    HomeState.noteRomMessage(Screens.report(ctx))
+                },
+            ),
+        ),
+        SettingCategory(
+            "⚙️", "Système",
+            listOf(
+                Setting("🏠", "Launcher par défaut", "Faire de Thor Home l'écran d'accueil") {
+                    openSettings(ctx, Settings.ACTION_HOME_SETTINGS)
+                },
+                Setting("📶", "Wi-Fi", "Réseaux sans fil") { openSettings(ctx, Settings.ACTION_WIFI_SETTINGS) },
+                Setting("🎧", "Bluetooth", "Casques et manettes") { openSettings(ctx, Settings.ACTION_BLUETOOTH_SETTINGS) },
+                Setting("🔊", "Volume", "Réglages du son Android") { openSettings(ctx, Settings.ACTION_SOUND_SETTINGS) },
+                Setting("💡", "Affichage", "Luminosité et veille") { openSettings(ctx, Settings.ACTION_DISPLAY_SETTINGS) },
+                Setting("🔋", "Batterie", "Économiseur d'énergie") { openSettings(ctx, Settings.ACTION_BATTERY_SAVER_SETTINGS) },
+                Setting("🤖", "Android", "Tous les réglages") { openSettings(ctx, Settings.ACTION_SETTINGS) },
+                Setting(
+                    "🙈", "Applis masquées", "A : tout réafficher", value = "$hiddenCount",
+                ) { HomeState.unhideAll() },
+            ),
+        ),
     )
+    fun stepSettings(by: Int) {
+        settingsPage = (settingsPage + by + settings.size) % settings.size
+        scope.launch {
+            delay(80)
+            runCatching { firstFocus.requestFocus() }
+        }
+    }
 
     Column(
         Modifier
@@ -373,12 +423,16 @@ fun BottomScreen() {
                                 themeCat = (themeCat + themeCats.size - 1) % themeCats.size; true
                             } else if (tabs[tabIndex] == Tab.HOME && openFolder != null) {
                                 HomeState.stepFolder(-1); true
+                            } else if (tabs[tabIndex] == Tab.SETTINGS) {
+                                stepSettings(-1); true
                             } else false
                         Key.ButtonR2 ->
                             if (tabs[tabIndex] == Tab.STORE) {
                                 themeCat = (themeCat + 1) % themeCats.size; true
                             } else if (tabs[tabIndex] == Tab.HOME && openFolder != null) {
                                 HomeState.stepFolder(1); true
+                            } else if (tabs[tabIndex] == Tab.SETTINGS) {
+                                stepSettings(1); true
                             } else false
                         Key.ButtonY -> { HomeState.resumeLast(ctx); true }
                         else -> false
@@ -509,25 +563,16 @@ fun BottomScreen() {
                 }
         ) {
             when (tabs[tabIndex]) {
-                Tab.SETTINGS -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(tileSize.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        itemsIndexed(settings, key = { i, _ -> "s$i" }) { i, s ->
-                            Tile(
-                                label = s.label,
-                                glyph = s.glyph,
-                                icon = null,
-                                focusRequester = if (i == 0) firstFocus else null,
-                                onFocus = { HomeState.select(null) },
-                                onClick = s.action,
-                                onX = null,
-                            )
-                        }
-                    }
-                }
+                Tab.SETTINGS -> SettingsPane(
+                    categories = settings,
+                    selected = settingsPage,
+                    onSelect = {
+                        if (it != settingsPage) confirmClear = false
+                        settingsPage = it
+                    },
+                    firstFocus = firstFocus,
+                    onFocus = { HomeState.select(null) },
+                )
 
                 Tab.STORE -> {
                     LazyVerticalGrid(
@@ -650,7 +695,7 @@ fun BottomScreen() {
             text = buildString {
                 when (tabs[tabIndex]) {
                     Tab.STORE -> append("A appliquer · X modifier mon thème · L2/R2 catégorie · L1/R1 onglets")
-                    Tab.SETTINGS -> append("A changer   L1/R1 onglets")
+                    Tab.SETTINGS -> append("A changer · L2/R2 catégorie · L1/R1 onglets")
                     Tab.HOME -> append(
                         if (openFolder == null) "A ouvrir · X / Select : options ou ajouter · L2/R2 page · L1/R1 onglets"
                         else "A lancer · X / Select paramètres · B retour · L2/R2 autre dossier"
