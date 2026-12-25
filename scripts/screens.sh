@@ -52,11 +52,30 @@ pad BUTTON_A
 shot 11-dossier 5
 pad BUTTON_X
 shot 12-options-jeu
-key DPAD_DOWN DPAD_DOWN
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN
 pad BUTTON_A
 shot 13-choix-image
 pad BUTTON_A
-shot 14-recherche 25
+shot 14-recherche-icones 45
+
+# « Tout trouver » depuis le menu rapide, puis retour dans le dossier
+adb shell am force-stop com.thor.home
+adb shell am start -W -n com.thor.home/.MainActivity
+sleep 10
+pad BUTTON_START
+key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT
+pad BUTTON_A
+shot 15-outil-images
+pad BUTTON_A
+shot 16-tout-trouver 75
+key BACK
+key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+pad BUTTON_A
+shot 17-dossier-avec-images 6
+pad BUTTON_X
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
+pad BUTTON_A
+shot 18-choix-image-2
 
 # Vitrine en grand : écran principal 1920x1080, interface sur un second écran plus petit
 adb shell wm size 1920x1080
@@ -66,9 +85,9 @@ adb shell am force-stop com.thor.home
 adb shell am start -W -n com.thor.home/.MainActivity
 sleep 12
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
-shot 15-vitrine-dossier 5
+shot 19-vitrine-dossier 5
 pad BUTTON_A
-shot 16-vitrine-jeu 5
+shot 20-vitrine-jeu 5
 adb shell dumpsys activity activities | grep -E "Display #|ResumedActivity|thor.home" > shots/activites.txt
 adb logcat -d AndroidRuntime:E ThorHome:V '*:S' > shots/erreurs.txt
 exit 0

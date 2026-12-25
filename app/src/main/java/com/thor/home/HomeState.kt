@@ -501,7 +501,8 @@ object HomeState {
             // Cercles clairs en décor
             val deco = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(38, 255, 255, 255) }
             canvas.save()
-            canvas.clipRect(0f, 0f, f, f)
+            // Découpés comme le fond : sinon ils dépassent des coins arrondis
+            canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, f, f), 52f, 52f, Path.Direction.CW) })
             canvas.drawCircle(f * 0.88f, f * 0.10f, f * 0.36f, deco)
             canvas.drawCircle(f * 0.06f, f * 0.96f, f * 0.28f, deco)
             canvas.restore()
