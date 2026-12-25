@@ -28,10 +28,11 @@ class Found(
 }
 
 /** Une image proposée par une source en ligne. */
-class Candidate(val url: String, val source: String)
+/** [preview] : version plus légère pour la vignette, quand la source en propose une. */
+class Candidate(val url: String, val source: String, val preview: String = url)
 
 /** Les propositions, et ce que chaque source a répondu (affiché pour comprendre un échec). */
-class SearchResult(val images: List<Candidate>, val report: String)
+class SearchResult(val images: List<Candidate>, val report: String, val done: Boolean = true)
 
 /** Sources d'images proposées dans les réglages. */
 enum class ScrapeSource(val label: String) {
@@ -176,7 +177,9 @@ object Online {
 
     /** Garde seulement les adresses qui répondent, en les vérifiant toutes en même temps. */
     private suspend fun existing(urls: List<String>): List<String> = coroutineScope {
-        urls.map { u -> async(Dispatchers.IO) { u.takeIf { exists(it) } } }.awaitAll().filterNotNull()
+        urls.chunked(16).flatMap { group ->
+            group.map { u -> async(Dispatchers.IO) { u.takeIf { exists(it) } } }.awaitAll().filterNotNull()
+        }
     }
 
     // ------------------------------------------------------------ libretro-thumbnails
@@ -301,153 +304,233 @@ object Online {
 
     // ------------------------------------------------------------ propositions au choix
 
-    /** Plusieurs propositions gratuites pour un emplacement ; toutes les sources en même temps. */
-    suspend fun candidates(system: String?, name: String, slot: String, sgdbKey: String): SearchResult {
-        var result = SearchResult(emptyList(), "")
-        for (title in variants(name)) {
-            result = search(system, title, slot, sgdbKey)
-            if (result.images.isNotEmpty()) break
-        }
-        return result
-    }
-
-    private suspend fun search(system: String?, name: String, slot: String, sgdbKey: String): SearchResult =
-        coroutineScope {
-            val sources = ArrayList<Pair<String, suspend () -> List<String>>>()
-            if (system in libretroSystems) sources.add("Libretro" to suspend { libretroImages(system, name, slot) })
-            if (sgdbKey.isNotBlank()) sources.add("SteamGridDB" to suspend { gridImages(name, slot, sgdbKey) })
-            if (slot != UserImages.LOGO && (system == null || system in nintendoSystems))
-                sources.add("Nintendo" to suspend { nintendoImages(name, slot) })
-            sources.add("Steam" to suspend { steamImages(name, slot) })
-            sources.add("GOG" to suspend { gogImages(name, slot) })
-            // L'App Store n'a que des applis mobiles : inutile pour une ROM de console
-            if (slot != UserImages.LOGO && system == null) sources.add("Apple" to suspend { appleImages(name, slot) })
-            sources.add("Wikipédia" to suspend { wikiImages(name, slot) })
-
-            val answers = sources.map { (source, find) ->
-                async(Dispatchers.IO) {
-                    try {
-                        val urls = find()
-                        Triple(source, urls, "$source ${urls.size}")
-                    } catch (e: Exception) {
-                        Triple(source, emptyList<String>(), "$source : ${e.message ?: e.javaClass.simpleName}")
-                    }
-                }
-            }.awaitAll()
-            SearchResult(
-                // Une image de chaque source à tour de rôle : les meilleures de chacune en premier
-                images = (0 until (answers.maxOfOrNull { it.second.size } ?: 0))
-                    .flatMap { i -> answers.mapNotNull { a -> a.second.getOrNull(i)?.let { Candidate(it, a.first) } } }
-                    .distinctBy { it.url },
-                report = answers.joinToString(" · ") { it.third },
-            )
-        }
-
-    private suspend fun libretroImages(system: String?, name: String, slot: String): List<String> {
-        val folder = libretroSystems[system] ?: return emptyList()
-        val files = matches(folder, name).take(if (slot == UserImages.HERO) 4 else 9).map { it.first }
-        val dirs = when (slot) {
-            UserImages.HERO -> listOf("Named_Snaps", "Named_Titles")
-            UserImages.LOGO -> listOf("Named_Logos")
-            else -> return files.map { libretroUrl(folder, "Named_Boxarts", it) }
-        }
-        return existing(files.flatMap { f -> dirs.map { libretroUrl(folder, it, f) } })
-    }
-
-    private fun gridImages(name: String, slot: String, key: String): List<String> {
-        val id = gridGame(name, key)?.first ?: return emptyList()
-        val path = when (slot) {
-            UserImages.HERO -> "heroes/game/$id"
-            UserImages.LOGO -> "logos/game/$id"
-            else -> "grids/game/$id"
-        }
-        val data = JSONObject(text(SGDB + path, key) ?: return emptyList()).optJSONArray("data") ?: return emptyList()
-        return (0 until minOf(data.length(), 9))
-            .mapNotNull { data.optJSONObject(it)?.optString("url")?.takeIf { u -> u.isNotBlank() } }
-    }
-
-    private suspend fun steamImages(name: String, slot: String): List<String> {
-        val files = when (slot) {
-            UserImages.HERO -> listOf("library_hero.jpg", "header.jpg")
-            UserImages.LOGO -> listOf("logo.png")
-            else -> listOf("library_600x900.jpg", "header.jpg")
-        }
-        return existing(steamIds(name).take(3).flatMap { (id, _) -> files.map { "$STEAM_IMAGES$id/$it" } })
-    }
+    /** En dessous de ce nombre, on élargit la recherche (titre sans sous-titre, puis début du titre). */
+    private const val ENOUGH = 40
 
     private val nintendoSystems = setOf("nes", "snes", "n64", "gb", "gbc", "gba", "nds", "n3ds", "gc", "wii", "wiiu", "switch")
 
+    /**
+     * Toutes les propositions gratuites pour un emplacement. Les sources cherchent en même temps et
+     * [onUpdate] reçoit la liste à mesure qu'elle grandit : les images déjà affichées ne bougent pas.
+     */
+    suspend fun candidates(
+        system: String?, name: String, slot: String, sgdbKey: String, onUpdate: (SearchResult) -> Unit,
+    ) {
+        val images = LinkedHashMap<String, Candidate>()
+        val counts = LinkedHashMap<String, Int>()
+        val errors = LinkedHashMap<String, String>()
+        fun report() = counts.entries.joinToString(" · ") { (source, n) ->
+            if (n == 0 && source in errors) "$source : ${errors[source]}" else "$source $n"
+        }
+
+        val titles = variants(name).toMutableList()
+        val words = titles.last().split(' ').filter { it.isNotBlank() }
+        val start = words.take(2).joinToString(" ")
+        if (words.size > 2 && start.length >= 6) titles.add(start)
+
+        for ((round, title) in titles.distinct().withIndex()) {
+            // Le début du titre seul ramène d'autres jeux de la série : seulement s'il manque vraiment des images
+            if (round > 0 && images.size >= (if (title == start) 12 else ENOUGH)) break
+            search(system, title, slot, sgdbKey) { source, found, error ->
+                synchronized(images) {
+                    var added = 0
+                    found.forEach { if (it.url !in images) { images[it.url] = it; added++ } }
+                    counts[source] = (counts[source] ?: 0) + added
+                    if (error != null) errors[source] = error
+                    onUpdate(SearchResult(images.values.toList(), report(), done = false))
+                }
+            }
+        }
+        onUpdate(SearchResult(images.values.toList(), report()))
+    }
+
+    private suspend fun search(
+        system: String?, name: String, slot: String, sgdbKey: String,
+        onBatch: (source: String, found: List<Candidate>, error: String?) -> Unit,
+    ) = coroutineScope {
+        val sources = ArrayList<Pair<String, suspend () -> List<Candidate>>>()
+        fun add(source: String, find: suspend () -> List<Candidate>) = sources.add(source to find)
+        if (system in libretroSystems) add("Libretro") { libretroImages(system, name, slot) }
+        if (sgdbKey.isNotBlank()) add("SteamGridDB") { gridImages(name, slot, sgdbKey) }
+        if (slot != UserImages.LOGO && (system == null || system in nintendoSystems))
+            add("Nintendo") { nintendoImages(name, slot) }
+        add("Steam") { steamImages(name, slot) }
+        if (slot != UserImages.LOGO) add("Captures Steam") { steamScreenshots(name) }
+        add("GOG") { gogImages(name, slot) }
+        // L'App Store n'a que des applis mobiles : inutile pour une ROM de console
+        if (slot != UserImages.LOGO && system == null) add("Apple") { appleImages(name, slot) }
+        add("Wikipédia") { wikiImages(name, slot) }
+
+        sources.map { (source, find) ->
+            async(Dispatchers.IO) {
+                try {
+                    onBatch(source, find(), null)
+                } catch (e: Exception) {
+                    onBatch(source, emptyList(), e.message ?: e.javaClass.simpleName)
+                }
+            }
+        }.awaitAll()
+    }
+
+    private fun candidatesOf(source: String, urls: List<String>) = urls.map { Candidate(it, source) }
+
+    private fun objects(array: org.json.JSONArray?): List<JSONObject> =
+        (0 until (array?.length() ?: 0)).mapNotNull { array?.optJSONObject(it) }
+
+    private suspend fun libretroImages(system: String?, name: String, slot: String): List<Candidate> {
+        val folder = libretroSystems[system] ?: return emptyList()
+        val files = matches(folder, name).map { it.first }
+        if (files.isEmpty()) return emptyList()
+        // Les jaquettes viennent de la liste : pas besoin de vérifier qu'elles existent
+        val boxes = files.take(30).map { libretroUrl(folder, "Named_Boxarts", it) }
+        fun urls(dir: String, count: Int) = files.take(count).map { libretroUrl(folder, dir, it) }
+        val all = when (slot) {
+            UserImages.LOGO -> existing(urls("Named_Logos", 20))
+            UserImages.HERO -> existing(urls("Named_Snaps", 14) + urls("Named_Titles", 14)) + boxes.take(8)
+            else -> boxes + existing(urls("Named_Titles", 6) + urls("Named_Snaps", 6))
+        }
+        return candidatesOf("Libretro", all)
+    }
+
+    private fun gridImages(name: String, slot: String, key: String): List<Candidate> {
+        val json = text(SGDB + "search/autocomplete/" + Uri.encode(name), key) ?: return emptyList()
+        val games = objects(JSONObject(json).optJSONArray("data"))
+            .mapNotNull { g -> closeness(name, g.optString("name"))?.let { g.optLong("id") to it } }
+            .sortedBy { it.second }
+            .take(3)
+        val kind = when (slot) {
+            UserImages.HERO -> "heroes"
+            UserImages.LOGO -> "logos"
+            else -> "grids"
+        }
+        return games.flatMap { (id, _) ->
+            val answer = text("$SGDB$kind/game/$id", key) ?: return@flatMap emptyList<Candidate>()
+            objects(JSONObject(answer).optJSONArray("data")).take(40).mapNotNull { o ->
+                val url = o.optString("url")
+                if (url.isBlank()) null
+                else Candidate(url, "SteamGridDB", o.optString("thumb").ifBlank { url })
+            }
+        }
+    }
+
+    private suspend fun steamImages(name: String, slot: String): List<Candidate> {
+        val files = when (slot) {
+            UserImages.HERO -> listOf("library_hero.jpg", "header.jpg", "capsule_616x353.jpg", "page_bg_generated_v6b.jpg")
+            UserImages.LOGO -> listOf("logo.png")
+            else -> listOf("library_600x900.jpg", "header.jpg", "capsule_616x353.jpg")
+        }
+        val urls = steamIds(name).take(10).flatMap { (id, _) -> files.map { "$STEAM_IMAGES$id/$it" } }
+        return candidatesOf("Steam", existing(urls))
+    }
+
+    private fun steamScreenshots(name: String): List<Candidate> =
+        steamIds(name).take(4).flatMap { (id, _) ->
+            val json = text("https://store.steampowered.com/api/appdetails?filters=screenshots&appids=$id")
+                ?: return@flatMap emptyList<Candidate>()
+            val data = JSONObject(json).optJSONObject("$id")?.optJSONObject("data")
+            objects(data?.optJSONArray("screenshots")).take(8).mapNotNull { s ->
+                val url = s.optString("path_full")
+                if (url.isBlank()) null
+                else Candidate(url, "Captures Steam", s.optString("path_thumbnail").ifBlank { url })
+            }
+        }
+
     /** Catalogue de la boutique Nintendo européenne (titres français et anglais). */
-    private fun nintendoImages(name: String, slot: String): List<String> {
+    private fun nintendoImages(name: String, slot: String): List<Candidate> {
         val fields = if (slot == UserImages.HERO) listOf("image_url_h2x1_s")
-        else listOf("image_url", "image_url_sq_s")
-        return listOf("fr", "en").flatMap { lang ->
+        else listOf("image_url", "image_url_sq_s", "image_url_h2x1_s")
+        val urls = listOf("fr", "en").flatMap { lang ->
             val json = text(
-                "https://searching.nintendo-europe.com/$lang/select?fq=type%3AGAME&rows=12&wt=json&q=" +
+                "https://searching.nintendo-europe.com/$lang/select?fq=type%3AGAME&rows=40&wt=json&q=" +
                     URLEncoder.encode(name, "UTF-8")
             ) ?: return@flatMap emptyList<String>()
-            val docs = JSONObject(json).optJSONObject("response")?.optJSONArray("docs")
-                ?: return@flatMap emptyList<String>()
-            (0 until docs.length()).mapNotNull { docs.optJSONObject(it) }
+            objects(JSONObject(json).optJSONObject("response")?.optJSONArray("docs"))
                 .mapNotNull { d -> closeness(name, d.optString("title"))?.let { d to it } }
                 .sortedBy { it.second }
-                .take(4)
+                .take(12)
                 .flatMap { (d, _) -> fields.map { d.optString(it) }.filter { it.isNotBlank() } }
                 .map { if (it.startsWith("//")) "https:$it" else it }
-        }.distinct()
+        }
+        return candidatesOf("Nintendo", urls.distinct())
     }
 
     /** Catalogue public de GOG (jeux PC et anciens jeux de console réédités). */
-    private fun gogImages(name: String, slot: String): List<String> {
+    private fun gogImages(name: String, slot: String): List<Candidate> {
         val json = text(
-            "https://catalog.gog.com/v1/catalog?limit=10&order=desc%3Ascore&query=like%3A" +
+            "https://catalog.gog.com/v1/catalog?limit=30&order=desc%3Ascore&query=like%3A" +
                 URLEncoder.encode(name, "UTF-8")
         ) ?: return emptyList()
-        val products = JSONObject(json).optJSONArray("products") ?: return emptyList()
         val fields = when (slot) {
             UserImages.HERO -> listOf("galaxyBackgroundImage", "coverHorizontal")
             UserImages.LOGO -> listOf("logo")
-            else -> listOf("coverVertical")
+            else -> listOf("coverVertical", "coverHorizontal")
         }
-        return (0 until products.length()).mapNotNull { products.optJSONObject(it) }
+        val games = objects(JSONObject(json).optJSONArray("products"))
             .mapNotNull { p -> closeness(name, p.optString("title"))?.let { p to it } }
             .sortedBy { it.second }
-            .take(4)
-            .flatMap { (p, _) -> fields.map { p.optString(it) }.filter { it.startsWith("https://") } }
-    }
-
-    private fun appleImages(name: String, slot: String): List<String> {
-        val json = text(
-            "https://itunes.apple.com/search?entity=software&limit=10&country=fr&term=" + URLEncoder.encode(name, "UTF-8")
-        ) ?: return emptyList()
-        val results = JSONObject(json).optJSONArray("results") ?: return emptyList()
-        // Seulement les applis dont le nom a un rapport : sinon la liste se remplit d'intrus
-        return (0 until results.length()).mapNotNull { results.optJSONObject(it) }
-            .filter { closeness(name, it.optString("trackName").split(':', '-', '–').first()) != null }
-            .take(5)
-            .mapNotNull { r ->
-                val url = if (slot == UserImages.HERO) r.optJSONArray("screenshotUrls")?.optString(0)
-                else r.optString("artworkUrl512")
-                url?.takeIf { it.isNotBlank() }
-            }
-    }
-
-    private fun wikiImages(name: String, slot: String): List<String> {
-        val suffix = if (slot == UserImages.LOGO) "logo" else "video game"
-        return listOf("en", "fr").flatMap { lang ->
-            val json = text(
-                "https://$lang.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=4" +
-                    "&prop=pageimages&piprop=thumbnail&pithumbsize=960&pilicense=any&gsrsearch=" +
-                    URLEncoder.encode("$name $suffix", "UTF-8")
-            ) ?: return@flatMap emptyList<String>()
-            val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages")
-                ?: return@flatMap emptyList<String>()
-            pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }
-                .sortedBy { it.optInt("index") }
-                .filter { closeness(name, it.optString("title")) != null }
-                .mapNotNull { it.optJSONObject("thumbnail")?.optString("source") }
-                .toList()
+            .take(10)
+        val covers = games.flatMap { (p, _) -> fields.map { p.optString(it) } }
+        // Les captures des meilleurs résultats, en taille d'origine
+        val shots = if (slot == UserImages.LOGO) emptyList() else games.take(3).flatMap { (p, _) ->
+            val list = p.optJSONArray("screenshots")
+            (0 until minOf(list?.length() ?: 0, 6)).map { list?.optString(it).orEmpty().replace("_{formatter}", "") }
         }
+        return candidatesOf("GOG", (covers + shots).filter { it.startsWith("https://") })
+    }
+
+    private fun appleImages(name: String, slot: String): List<Candidate> {
+        val json = text(
+            "https://itunes.apple.com/search?entity=software&limit=30&country=fr&term=" + URLEncoder.encode(name, "UTF-8")
+        ) ?: return emptyList()
+        // Seulement les applis dont le nom a un rapport : sinon la liste se remplit d'intrus
+        val urls = objects(JSONObject(json).optJSONArray("results"))
+            .filter { closeness(name, it.optString("trackName").split(':', '-', '–').first()) != null }
+            .take(12)
+            .flatMap { r ->
+                val icon = listOf(r.optString("artworkUrl512"))
+                val shots = listOf("screenshotUrls", "ipadScreenshotUrls").flatMap { field ->
+                    val list = r.optJSONArray(field)
+                    (0 until minOf(list?.length() ?: 0, 3)).map { list?.optString(it).orEmpty() }
+                }
+                if (slot == UserImages.HERO) shots else icon + shots.take(2)
+            }
+        return candidatesOf("Apple", urls.filter { it.isNotBlank() })
+    }
+
+    private fun wikiPages(json: String?): List<JSONObject> {
+        val pages = json?.let { JSONObject(it).optJSONObject("query")?.optJSONObject("pages") } ?: return emptyList()
+        return pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }.sortedBy { it.optInt("index") }.toList()
+    }
+
+    /** L'image principale des articles proches, puis toutes les images du meilleur article. */
+    private fun wikiImages(name: String, slot: String): List<Candidate> {
+        val suffix = if (slot == UserImages.LOGO) "logo" else "video game"
+        val urls = listOf("en", "fr", "de", "es").flatMap { lang ->
+            val api = "https://$lang.wikipedia.org/w/api.php?action=query&format=json"
+            val pages = wikiPages(
+                text(
+                    "$api&generator=search&gsrlimit=8&prop=pageimages&piprop=thumbnail&pithumbsize=960&pilicense=any" +
+                        "&gsrsearch=" + URLEncoder.encode("$name $suffix", "UTF-8")
+                )
+            ).filter { closeness(name, it.optString("title")) != null }
+            val main = pages.mapNotNull { it.optJSONObject("thumbnail")?.optString("source") }
+            val best = pages.minByOrNull { closeness(name, it.optString("title")) ?: 99 }?.optString("title")
+            val others = if (best == null) emptyList() else wikiPages(
+                text(
+                    "$api&generator=images&gimlimit=40&prop=imageinfo&iiprop=url%7Csize%7Cmime&iiurlwidth=960" +
+                        "&titles=" + URLEncoder.encode(best, "UTF-8")
+                )
+            ).mapNotNull { page ->
+                val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: return@mapNotNull null
+                val file = page.optString("title").lowercase()
+                val photo = info.optString("mime") in setOf("image/jpeg", "image/png")
+                val big = info.optInt("width") >= 240 && info.optInt("height") >= 200
+                val logo = slot != UserImages.LOGO || "logo" in file
+                if (photo && big && logo) info.optString("thumburl").ifBlank { info.optString("url") } else null
+            }
+            main + others
+        }
+        return candidatesOf("Wikipédia", urls.filter { it.isNotBlank() }.distinct())
     }
 
     // ------------------------------------------------------------ descriptions (Wikipédia)

@@ -21,6 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -190,19 +196,26 @@ fun RomFoldersDialog(onAdd: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
+/** Vignettes déjà chargées : on ne les retélécharge pas en remontant la liste (32 Mo au plus). */
+private val thumbCache = object : LruCache<String, ImageBitmap>(32 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4 / 1024
+}
+
 /** Vignette d'une image proposée en ligne. */
 @Composable
 private fun Thumb(c: Candidate, modifier: Modifier, ratio: Float, focus: FocusRequester?, onPick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, c.url) {
+    val image by produceState(thumbCache.get(c.preview), c.preview) {
+        if (value != null) return@produceState
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val bytes = Online.download(c.url) ?: return@runCatching null
+                val bytes = Online.download(c.preview) ?: Online.download(c.url) ?: return@runCatching null
                 val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
                 var sample = 1
                 while (o.outWidth / sample > 500) sample *= 2
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                    ?.also { thumbCache.put(c.preview, it.asImageBitmap()) }
                     ?.asImageBitmap()
             }.getOrNull()
         }
@@ -240,10 +253,11 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
     var status by remember { mutableStateOf("") }
     val results by produceState<SearchResult?>(null, query) {
         value = null
-        value = withContext(Dispatchers.IO) { Online.candidates(HomeState.systemOf(item.pkg), query, slot, key) }
+        withContext(Dispatchers.IO) {
+            Online.candidates(HomeState.systemOf(item.pkg), query, slot, key) { value = it }
+        }
     }
-    val first = remember(results) { FocusRequester() }
-    AutoFocus(first)
+    val first = remember(query) { FocusRequester() }
 
     fun keep(url: String) {
         status = "Téléchargement…"
@@ -283,23 +297,33 @@ fun OnlinePickerDialog(item: AppItem, slot: String, onDismiss: () -> Unit) {
         // Les grandes images sont larges : deux par ligne, au format paysage
         val columns = if (slot == UserImages.TILE) 3 else 2
         val ratio = if (slot == UserImages.TILE) 0.8f else 16f / 9f
-        Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        val list = results?.images.orEmpty()
+        val searching = results?.done != true
+        Text(
+            when {
+                searching && list.isEmpty() -> "Recherche…"
+                searching -> "${list.size} images, la recherche continue…"
+                list.isEmpty() -> "Rien trouvé. Essaie avec le titre exact, en anglais."
+                else -> "${list.size} images"
+            },
+            color = Muted, fontSize = 12.sp,
+        )
+        // Le curseur va sur la première image dès qu'elle arrive, puis ne bouge plus tout seul
+        if (list.isNotEmpty()) AutoFocus(first)
+        // Seules les vignettes visibles sont téléchargées
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.weight(1f, fill = false),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val list = results?.images
-            if (list == null) Text("Recherche…", color = Muted, fontSize = 13.sp)
-            else if (list.isEmpty()) Text("Rien trouvé. Essaie avec le titre exact, en anglais.", color = Muted, fontSize = 13.sp)
-            else list.chunked(columns).forEachIndexed { r, line ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    line.forEachIndexed { i, c ->
-                        Thumb(c, Modifier.weight(1f), ratio, if (r == 0 && i == 0) first else null) { keep(c.url) }
-                    }
-                    repeat(columns - line.size) { Box(Modifier.weight(1f)) }
-                }
+            itemsIndexed(list, key = { _, c -> c.url }) { i, c ->
+                Thumb(c, Modifier.fillMaxWidth(), ratio, if (i == 0) first else null) { keep(c.url) }
             }
             // Ce que chaque source a répondu, en bas de liste
-            results?.let { Text(it.report, color = Muted, fontSize = 10.sp) }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(results?.report.orEmpty(), color = Muted, fontSize = 10.sp)
+            }
         }
     }
 }
