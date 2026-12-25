@@ -992,7 +992,6 @@ private fun ScraperDialog(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 /** Petit bouton d'action en haut de la boutique. */
 @Composable
 private fun StoreAction(
@@ -1030,6 +1029,7 @@ private fun StoreAction(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Tile(
     label: String,
