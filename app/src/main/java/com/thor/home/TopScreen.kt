@@ -2,6 +2,21 @@ package com.thor.home
 
 import android.app.Activity
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
@@ -70,187 +85,244 @@ private fun playLine(stat: HomeState.PlayStat, clockTick: String): String {
     return "$times · $ago"
 }
 
-/** Vitrine (grand écran) : fond flouté du jeu sélectionné, grande icône, récents. */
+/** Vitrine (grand écran) : le jeu sélectionné en grand, l'heure et les récents. */
 @Composable
 fun TopScreen() {
     val ctx = LocalContext.current
     val selected by HomeState.selected.collectAsStateWithLifecycle()
     val recent by HomeState.recentItems.collectAsStateWithLifecycle()
     val stats by HomeState.stats.collectAsStateWithLifecycle()
+    val apps by HomeState.apps.collectAsStateWithLifecycle()
+    val roms by HomeState.romItems.collectAsStateWithLifecycle()
+    val animations by HomeState.animations.collectAsStateWithLifecycle()
     val status by produceState(readStatus(ctx)) {
         while (true) {
             delay(15_000)
             value = readStatus(ctx)
         }
     }
-    val corner = LocalPalette.current.corner.dp
 
     Box(Modifier.fillMaxSize().themedBackground()) {
-        val s = selected
-        // Jaquette : déjà chargée pour une app, chargée à la demande pour une ROM
-        val sCover = s?.tile ?: s?.rememberCover()
-        // Images personnelles : grande image et logo
-        val hero = rememberUserImage(s?.hero, 1920)
-        val logo = rememberUserImage(s?.logo, 900)
+        // Fondu d'un jeu à l'autre quand le curseur bouge
+        Crossfade(
+            targetState = selected,
+            animationSpec = if (animations) tween(280) else snap(),
+            label = "fond",
+        ) { s -> ShowcaseBackdrop(s, animations) }
+
+        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+            // Batterie, date et heure
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (status.battery >= 0) Chip("🔋 ${status.battery} %")
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(status.time, color = Txt, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(status.date, color = Muted, fontSize = 13.sp)
+                }
+            }
+
+            Crossfade(
+                targetState = selected,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                animationSpec = if (animations) tween(220) else snap(),
+                label = "fiche",
+            ) { s ->
+                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    if (s == null) Welcome()
+                    else {
+                        // Contenu du dossier sélectionné, pour montrer quelques jaquettes
+                        val content = if (!s.pkg.startsWith("folder:")) emptyList() else {
+                            val key = s.pkg.removePrefix("folder:")
+                            if (key == "apps") apps else HomeState.folderContent(key, roms)
+                        }
+                        Details(s, content, stats[s.pkg], status.time)
+                    }
+                }
+            }
+
+            if (recent.isNotEmpty()) Recents(recent.take(7))
+        }
+    }
+}
+
+/** La grande image du jeu, sinon sa jaquette agrandie et floutée. */
+@Composable
+private fun ShowcaseBackdrop(s: AppItem?, animations: Boolean) {
+    Box(Modifier.fillMaxSize()) {
+        if (s == null) return@Box
+        val hero = rememberUserImage(s.hero, 1920)
         if (hero != null) {
+            // Zoom très lent, pour que l'image vive un peu
+            val zoom = if (!animations) 1f else rememberInfiniteTransition(label = "zoom").animateFloat(
+                initialValue = 1f,
+                targetValue = 1.07f,
+                animationSpec = infiniteRepeatable(tween(18_000, easing = LinearEasing), RepeatMode.Reverse),
+                label = "zoom",
+            ).value
             Image(
                 bitmap = hero,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                },
             )
-        } else if (s != null) {
-            // Fond : la jaquette (ou l'icône) du jeu, énorme et floutée
+            // Voile à gauche : le texte reste lisible sur n'importe quelle image
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(listOf(Bg.copy(alpha = 0.85f), Bg.copy(alpha = 0.35f), Color.Transparent))
+                )
+            )
+        } else {
             Image(
-                bitmap = sCover ?: s.icon,
+                bitmap = s.tile ?: s.rememberCover() ?: s.icon,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alpha = 0.35f,
+                alpha = 0.4f,
                 modifier = Modifier.fillMaxSize().blur(70.dp),
             )
         }
         Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Bg.copy(alpha = 0.8f))))
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Bg.copy(alpha = 0.35f), Color.Transparent, Bg.copy(alpha = 0.85f))))
         )
+    }
+}
 
-        // Heure + date
-        Column(
-            modifier = Modifier.align(Alignment.TopEnd).padding(28.dp),
-            horizontalAlignment = Alignment.End,
-        ) {
-            Text(status.time, color = Txt, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Text(status.date, color = Muted, fontSize = 15.sp)
+@Composable
+private fun Details(s: AppItem, content: List<AppItem>, stat: HomeState.PlayStat?, clock: String) {
+    val folder = s.pkg.startsWith("folder:")
+    val corner = LocalPalette.current.corner.dp
+    val cover = s.tile ?: s.rememberCover()
+    val hasHero = s.hero != null
+    val logo = rememberUserImage(s.logo, 900)
+
+    Row(
+        Modifier.fillMaxSize(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (hasHero) Arrangement.Start else Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
+    ) {
+        // Avec une grande image, pas de vignette par-dessus
+        if (!hasHero) {
+            val art = cover ?: s.icon
+            val shape = RoundedCornerShape(if (cover != null) 14.dp else corner + 22.dp)
+            val ratio = (art.width.toFloat() / art.height).coerceIn(0.6f, 1.6f)
+            // Les icônes dessinées des dossiers ont leur propre silhouette : ni découpe ni ombre
+            val plain = folder && art === s.icon
+            Image(
+                bitmap = art,
+                contentDescription = null,
+                contentScale = if (cover != null) ContentScale.Crop else ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxHeight(0.86f)
+                    .heightIn(max = 260.dp)
+                    .aspectRatio(ratio, matchHeightConstraintsFirst = true)
+                    .then(
+                        if (plain) Modifier
+                        else Modifier.shadow(30.dp, shape, ambientColor = Accent, spotColor = Accent).clip(shape)
+                    ),
+            )
         }
-
-        // Jeu sélectionné
-        Row(
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(44.dp),
+        Column(
+            Modifier.weight(1f, fill = false).widthIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (s != null) {
-                val cover = sCover
-                if (hero != null) {
-                    // La grande image suffit : pas de vignette par-dessus
-                } else if (cover != null) {
-                    // Jaquette : on garde ses proportions (portrait en général)
-                    val coverShape = RoundedCornerShape(14.dp)
-                    Image(
-                        bitmap = cover,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .height(260.dp)
-                            .aspectRatio(cover.width.toFloat() / cover.height.toFloat())
-                            .shadow(30.dp, coverShape, ambientColor = Accent, spotColor = Accent)
-                            .clip(coverShape),
-                    )
-                } else if (s.pkg.startsWith("folder:")) {
-                    // Icône de dossier : sa silhouette n'est pas carrée, donc ni découpe ni ombre rectangulaire
-                    Image(
-                        bitmap = s.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(240.dp),
-                    )
-                } else {
-                    val shape = RoundedCornerShape(corner + 22.dp)
-                    Image(
-                        bitmap = s.icon,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(210.dp)
-                            .shadow(30.dp, shape, ambientColor = Accent, spotColor = Accent)
-                            .clip(shape),
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (logo != null) {
-                        Image(
-                            bitmap = logo,
-                            contentDescription = s.label,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.width(340.dp).height(150.dp),
-                        )
-                    } else {
-                        Text(
-                            text = (if (s.fav) "★ " else "") + s.label,
-                            color = Txt,
-                            fontSize = 44.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = s.system ?: if (s.isGame) "Jeu" else "Application",
-                        color = Accent,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    if (s.desc.isNotEmpty()) {
-                        Text(
-                            text = s.desc,
-                            color = Txt.copy(alpha = 0.9f),
-                            fontSize = 14.sp,
-                            lineHeight = 19.sp,
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.width(420.dp),
-                        )
-                    }
-                    val stat = stats[s.pkg]
-                    if (!s.pkg.startsWith("folder:")) {
-                        Text(
-                            text = if (stat == null) "Pas encore lancé" else playLine(stat, status.time),
-                            color = Muted,
-                            fontSize = 16.sp,
-                        )
-                    }
-                }
+            if (logo != null) {
+                Image(
+                    bitmap = logo,
+                    contentDescription = s.label,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.CenterStart,
+                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                )
             } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Thor Home", color = Txt, fontSize = 52.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Choisis un jeu sur l'autre écran",
-                        color = Muted,
-                        fontSize = 20.sp,
-                        textAlign = TextAlign.Center,
-                    )
+                Text(
+                    s.label, color = Txt, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(s.system ?: if (s.isGame) "Jeu" else "Application", strong = true)
+                if (s.fav) Chip("★ Favori")
+            }
+            if (s.desc.isNotEmpty()) {
+                Text(
+                    s.desc, color = Txt.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp,
+                    maxLines = 5, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!folder) {
+                Text(
+                    if (stat == null) "Pas encore lancé" else playLine(stat, clock),
+                    color = Muted, fontSize = 14.sp,
+                )
+            } else {
+                // Quelques jeux du dossier : ceux qui ont une image d'abord
+                val shown = content.sortedByDescending { it.tile != null || it.coverKey != null }.take(4)
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    shown.forEach {
+                        Image(
+                            bitmap = it.rememberArt(),
+                            contentDescription = it.label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(width = 66.dp, height = 88.dp).clip(RoundedCornerShape(10.dp)),
+                        )
+                    }
                 }
             }
         }
+    }
+}
 
-        // Récents
-        if (recent.isNotEmpty()) {
-            Column(
-                modifier = Modifier.align(Alignment.BottomStart).padding(28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("Récents", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    recent.take(7).forEach {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Image(
-                                bitmap = it.tile ?: it.icon,
-                                contentDescription = it.label,
-                                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)),
-                            )
-                            Text(
-                                it.label,
-                                color = Muted,
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.size(width = 64.dp, height = 14.dp),
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
+@Composable
+private fun Chip(text: String, strong: Boolean = false) {
+    Text(
+        text,
+        color = if (strong) Accent else Txt,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Panel.copy(alpha = 0.75f))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    )
+}
+
+@Composable
+private fun Welcome() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Thor Home", color = Txt, fontSize = 52.sp, fontWeight = FontWeight.Bold)
+        Text("Choisis un jeu sur l'autre écran", color = Muted, fontSize = 20.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun Recents(recent: List<AppItem>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Récents  ·  Y pour reprendre", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            recent.forEachIndexed { i, it ->
+                Column(
+                    Modifier.width(60.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    val shape = RoundedCornerShape(14.dp)
+                    Image(
+                        bitmap = it.rememberThumb(),
+                        contentDescription = it.label,
+                        contentScale = ContentScale.Crop,
+                        // Le dernier lancé est entouré
+                        modifier = Modifier.size(56.dp).clip(shape)
+                            .border(if (i == 0) 2.dp else 0.dp, if (i == 0) Accent else Color.Transparent, shape),
+                    )
+                    Text(
+                        it.label, color = Muted, fontSize = 10.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    )
                 }
             }
         }

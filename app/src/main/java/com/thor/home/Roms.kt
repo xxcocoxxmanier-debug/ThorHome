@@ -436,3 +436,8 @@ fun AppItem.rememberCover(): ImageBitmap? {
 /** Image à afficher : la jaquette si on en a une, sinon l'icône. */
 @Composable
 fun AppItem.rememberArt(): ImageBitmap = tile ?: rememberCover() ?: icon
+
+/** Vignette (barre du haut, récents) : la jaquette pour une ROM, l'icône pour une appli. */
+@Composable
+fun AppItem.rememberThumb(): ImageBitmap =
+    if (pkg.startsWith("rom:")) rememberArt() else tile ?: icon

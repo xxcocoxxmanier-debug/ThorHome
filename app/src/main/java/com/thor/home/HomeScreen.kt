@@ -210,7 +210,7 @@ private fun ThorWidget(id: String) {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     recent.take(4).forEach { item ->
                         Image(
-                            item.tile ?: item.icon, item.label, contentScale = ContentScale.Crop,
+                            item.rememberThumb(), item.label, contentScale = ContentScale.Crop,
                             modifier = Modifier.weight(1f, fill = false).size(42.dp).clip(RoundedCornerShape(10.dp))
                                 .touch(item.pkg, { HomeState.launch(ctx, item) }, {}),
                         )
@@ -380,7 +380,7 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
                             .padding(5.dp).touch(id, { open() }, { hold() }),
                     ) {
                         Image(
-                            item.tile ?: item.icon, item.label, contentScale = ContentScale.Crop,
+                            item.rememberThumb(), item.label, contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)),
                         )
                     }
