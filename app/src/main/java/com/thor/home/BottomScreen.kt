@@ -853,6 +853,7 @@ private fun PillButton(label: String, primary: Boolean, onClick: () -> Unit) {
 private fun EmulatorDialog(tick: Int, onDismiss: () -> Unit) {
     val systems = remember { HomeState.romSystemsPresent() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        GamepadWindow()
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
@@ -885,6 +886,7 @@ private fun EmulatorDialog(tick: Int, onDismiss: () -> Unit) {
 private fun CatalogDialog(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var url by remember { mutableStateOf(initial) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        GamepadWindow()
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
@@ -961,6 +963,7 @@ private fun ScraperDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        GamepadWindow()
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.92f)

@@ -67,15 +67,35 @@ import kotlinx.coroutines.withContext
 fun AutoFocus(requester: FocusRequester) {
     val input = LocalInputModeManager.current
     LaunchedEffect(requester) {
-        delay(150)
-        input.requestInputMode(InputMode.Keyboard)
-        runCatching { requester.requestFocus() }
+        // Plusieurs essais : une boîte de dialogue met un instant à quitter le mode tactile
+        for (wait in longArrayOf(150, 200, 250)) {
+            delay(wait)
+            input.requestInputMode(InputMode.Keyboard)
+            runCatching { requester.requestFocus() }
+        }
+    }
+}
+
+/**
+ * À placer DANS le contenu d'une boîte de dialogue : elle a sa propre fenêtre, qui démarre en mode
+ * tactile. Sans cela aucun curseur n'apparaît et le premier appui à la manette est perdu.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun GamepadWindow() {
+    val input = LocalInputModeManager.current
+    LaunchedEffect(Unit) {
+        for (wait in longArrayOf(60, 150, 200)) {
+            delay(wait)
+            input.requestInputMode(InputMode.Keyboard)
+        }
     }
 }
 
 @Composable
 fun DialogFrame(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        GamepadWindow()
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
@@ -114,7 +134,7 @@ fun ChoiceRow(
             .background(if (focused) PanelFocus.copy(alpha = 1f) else Color.Transparent)
             .border(if (focused) 2.dp else 1.dp, if (focused) Accent else Txt.copy(alpha = 0.1f), shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -135,7 +155,7 @@ fun AppPickerDialog(apps: List<AppItem>, onDismiss: () -> Unit) {
     DialogFrame("Choisir les jeux à afficher", onDismiss) {
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             list.forEachIndexed { i, a ->
                 ChoiceRow(
@@ -231,7 +251,7 @@ fun ItemOptionsDialog(item: AppItem, onDismiss: () -> Unit) {
     DialogFrame(item.label, onDismiss) {
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // En tête de liste, pour la trouver tout de suite
             if (hasTile || item.hero != null || item.logo != null) {
@@ -322,7 +342,7 @@ fun ConsoleDialog(
         Text(fileName, color = Muted, fontSize = 12.sp, maxLines = 2)
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (autoLabel != null) ChoiceRow(autoLabel) { onPick("") }
             systems.forEachIndexed { i, s ->
