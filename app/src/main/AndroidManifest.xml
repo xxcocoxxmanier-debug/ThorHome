@@ -46,5 +46,12 @@
             android:launchMode="singleTask"
             android:taskAffinity="com.thor.home.top"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode" />
+
+        <!-- Prête le fichier du jeu à l'émulateur lancé (lecture seule, sur autorisation) -->
+        <provider
+            android:name=".RomProvider"
+            android:authorities="com.thor.home.roms"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

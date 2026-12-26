@@ -110,6 +110,26 @@ shot 26-reglages-images
 pad BUTTON_R2 BUTTON_R2
 shot 27-reglages-systeme
 
+# Lancement des jeux, avec de faux émulateurs qui affichent ce qu'ils reçoivent
+for f in azahar ppsspp n64; do adb install -r scripts/probe/build/outputs/apk/$f/debug/probe-$f-debug.apk; done
+adb shell "mkdir -p /sdcard/ROMs/psp && echo test > '/sdcard/ROMs/psp/Test Portable.iso'"
+adb logcat -c
+lance() { # nom-recherché capture
+  relance
+  pad BUTTON_START
+  key DPAD_DOWN DPAD_LEFT
+  pad BUTTON_A
+  sleep 2
+  adb shell input text "$1"
+  sleep 3
+  adb shell input tap 580 326
+  shot "$2" 6
+}
+lance Soleil 30-lance-3ds
+lance Kart 31-lance-n64
+lance Portable 32-lance-psp
+adb logcat -d -s PROBE > shots/lancement.txt
+
 # Vitrine en grand : écran principal 1920x1080, interface sur un second écran plus petit
 adb shell wm size 1920x1080
 adb shell settings put global overlay_display_devices 1240x1080/320

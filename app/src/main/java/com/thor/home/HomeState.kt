@@ -938,9 +938,10 @@ object HomeState {
     private fun launchRom(ctx: Context, item: AppItem) {
         val id = item.pkg.removePrefix("rom:")
         val rom = allRoms().firstOrNull { it.id == id } ?: return
-        val plan = RomLaunchers.plan(rom, installed, emulatorChoice(rom.system))
-        val intent = plan.intent
-        if (intent == null) {
+        // Revenir sur le dernier jeu lancé ne redémarre pas l'émulateur
+        val resume = _recent.value.firstOrNull { it.startsWith("rom:") } == item.pkg
+        val plan = RomLaunchers.plan(rom, installed, emulatorChoice(rom.system), restart = !resume)
+        if (plan.intents.isEmpty()) {
             _romMessage.value = plan.message.orEmpty()
             return
         }
@@ -948,13 +949,20 @@ object HomeState {
         if (_gameOnTop.value) {
             otherDisplay(ctx, currentDisplayId(ctx))?.let { options.setLaunchDisplayId(it.displayId) }
         }
-        try {
-            ctx.startActivity(intent, options.toBundle())
-            _romMessage.value = ""
-            pushRecent(item.pkg)
-        } catch (e: Exception) {
-            _romMessage.value = "Impossible d'ouvrir « ${rom.name} » : ${e.javaClass.simpleName}"
+        var error: Exception? = null
+        for (intent in plan.intents) {
+            try {
+                ctx.startActivity(intent, options.toBundle())
+                _romMessage.value = ""
+                pushRecent(item.pkg)
+                return
+            } catch (e: Exception) {
+                error = e // activité absente dans cette version : on essaie la suivante
+            }
         }
+        val name = plan.intents.first().component?.packageName?.let(::appLabel) ?: "l'émulateur"
+        _romMessage.value = "Impossible d'ouvrir « ${rom.name} » avec $name (${error?.javaClass?.simpleName}). " +
+            "Choisis un autre émulateur dans Réglages › Jeux."
     }
 
     /**
