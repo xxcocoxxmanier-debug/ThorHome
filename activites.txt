@@ -1,0 +1,58 @@
+Display #0 (activities from top to bottom):
+  * Task{714923 #16 type=standard A=10126:com.thor.home U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
+    topResumedActivity=ActivityRecord{937341c u0 com.thor.home/.MainActivity} t16}
+    * Hist  #0: ActivityRecord{937341c u0 com.thor.home/.MainActivity} t16}
+      packageName=com.thor.home processName=com.thor.home
+      app=ProcessRecord{15e1a1 3506:com.thor.home/u0a126}
+      Intent { flg=0x10000000 cmp=com.thor.home/.MainActivity }
+      rootOfTask=true task=Task{714923 #16 type=standard A=10126:com.thor.home}
+      taskAffinity=10126:com.thor.home
+      mActivityComponent=com.thor.home/.MainActivity
+      baseDir=/data/app/~~a2_XqXuzz2GWiQizW9P6ug==/com.thor.home-Xrh0q0w5acdedgocwwAjbQ==/base.apk
+      dataDir=/data/user/0/com.thor.home
+      windows=[Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}]
+    Resumed: ActivityRecord{937341c u0 com.thor.home/.MainActivity} t16}
+Display #2 (activities from top to bottom):
+  * Task{366c50a #17 type=standard A=10126:com.thor.home.top U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
+    topResumedActivity=ActivityRecord{e209868 u0 com.thor.home/.TopActivity} t17}
+    * Hist  #0: ActivityRecord{e209868 u0 com.thor.home/.TopActivity} t17}
+      packageName=com.thor.home processName=com.thor.home
+      launchedFromUid=10126 launchedFromPackage=com.thor.home launchedFromFeature=null userId=0
+      app=ProcessRecord{15e1a1 3506:com.thor.home/u0a126}
+      Intent { flg=0x10820000 cmp=com.thor.home/.TopActivity }
+      rootOfTask=true task=Task{366c50a #17 type=standard A=10126:com.thor.home.top}
+      taskAffinity=10126:com.thor.home.top
+      mActivityComponent=com.thor.home/.TopActivity
+      baseDir=/data/app/~~a2_XqXuzz2GWiQizW9P6ug==/com.thor.home-Xrh0q0w5acdedgocwwAjbQ==/base.apk
+      dataDir=/data/user/0/com.thor.home
+      windows=[Window{ecc5cdc u0 com.thor.home/com.thor.home.TopActivity}]
+    Resumed: ActivityRecord{e209868 u0 com.thor.home/.TopActivity} t17}
+  ResumedActivity: ActivityRecord{937341c u0 com.thor.home/.MainActivity} t16}
+  topDisplayFocusedRootTask=Task{714923 #16 type=standard A=10126:com.thor.home}
+  deepestLastOrientationSource=ActivityRecord{937341c u0 com.thor.home/.MainActivity} t16}
+  mCurrentFocus=Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+  mFocusedApp=ActivityRecord{937341c u0 com.thor.home/.MainActivity} t16}
+  mObscuringWindow=Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+      mPreferredTopFocusableRootTask=Task{714923 #16 type=standard A=10126:com.thor.home}
+      mLastFocusedRootTask=Task{714923 #16 type=standard A=10126:com.thor.home}
+      * Task{714923 #16 type=standard A=10126:com.thor.home U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
+        * ActivityRecord{937341c u0 com.thor.home/.MainActivity} t16}
+    mFocusedWindow=Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+    mTopFullscreenOpaqueWindowState=Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+      Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+      ITYPE_IME -> Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+      ITYPE_STATUS_BAR -> Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+        mPendingControlTarget=Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+        mControlTarget=Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+        mControlTarget=Window{746fe5f u0 com.thor.home/com.thor.home.MainActivity}
+  deepestLastOrientationSource=ActivityRecord{e209868 u0 com.thor.home/.TopActivity} t17}
+  mFocusedApp=ActivityRecord{e209868 u0 com.thor.home/.TopActivity} t17}
+  mObscuringWindow=Window{ecc5cdc u0 com.thor.home/com.thor.home.TopActivity}
+      mPreferredTopFocusableRootTask=Task{366c50a #17 type=standard A=10126:com.thor.home.top}
+      mLastFocusedRootTask=Task{366c50a #17 type=standard A=10126:com.thor.home.top}
+      * Task{366c50a #17 type=standard A=10126:com.thor.home.top U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
+        * ActivityRecord{e209868 u0 com.thor.home/.TopActivity} t17}
+    mTopFullscreenOpaqueWindowState=Window{ecc5cdc u0 com.thor.home/com.thor.home.TopActivity}
+        (fullscreen) Task{714923 #16 type=standard A=10126:com.thor.home}
+        (fullscreen) Task{366c50a #17 type=standard A=10126:com.thor.home.top}
+  VisibleActivityProcess:[ ProcessRecord{15e1a1 3506:com.thor.home/u0a126}]

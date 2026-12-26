@@ -1,0 +1,1 @@
+  mCurrentFocus=Window{ce1d3fd u0 com.thor.home/com.thor.home.MainActivity}
