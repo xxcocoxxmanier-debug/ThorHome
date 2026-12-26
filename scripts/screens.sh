@@ -18,7 +18,9 @@ adb shell wm size 1240x1080
 adb shell wm density 320
 adb logcat -c
 adb shell am start -W -n com.thor.home/.MainActivity
-shot 01-demarrage 15
+shot 00-bienvenue 15
+key BACK
+shot 01-demarrage
 pad BUTTON_R1; pad BUTTON_L1
 shot 02-accueil
 key DPAD_RIGHT DPAD_DOWN
@@ -81,6 +83,32 @@ pad BUTTON_X
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
 pad BUTTON_A
 shot 18-choix-image-2
+
+# Autres écrans : recherche, hasard, thème, réglages
+relance() { adb shell am force-stop com.thor.home; adb shell am start -W -n com.thor.home/.MainActivity; sleep 10; }
+relance
+pad BUTTON_START
+key DPAD_DOWN
+pad BUTTON_A
+shot 21-recherche
+adb shell input text met
+shot 22-recherche-texte
+relance
+pad BUTTON_START
+key DPAD_DOWN DPAD_RIGHT
+pad BUTTON_A
+shot 23-au-hasard
+relance
+pad BUTTON_R1
+key DPAD_DOWN DPAD_RIGHT
+pad BUTTON_A
+shot 24-theme-applique
+pad BUTTON_L1
+shot 25-accueil-theme
+pad BUTTON_R1 BUTTON_R1 BUTTON_R2 BUTTON_R2
+shot 26-reglages-images
+pad BUTTON_R2 BUTTON_R2
+shot 27-reglages-systeme
 
 # Vitrine en grand : écran principal 1920x1080, interface sur un second écran plus petit
 adb shell wm size 1920x1080

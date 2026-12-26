@@ -585,6 +585,13 @@ object HomeState {
         }
     }
 
+    /** Guide de bienvenue : montré une fois. */
+    fun needsWelcome(): Boolean = !prefs.getBoolean("welcomed", false)
+
+    fun setWelcomed() {
+        prefs.edit().putBoolean("welcomed", true).apply()
+    }
+
     fun closeFolder() {
         _openFolder.value = null
     }

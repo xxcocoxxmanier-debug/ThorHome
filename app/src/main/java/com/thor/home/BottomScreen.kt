@@ -232,6 +232,7 @@ fun BottomScreen() {
     var showFolderStyles by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showQuick by rememberSaveable { mutableStateOf(false) }
+    var showWelcome by rememberSaveable { mutableStateOf(HomeState.needsWelcome()) }
     var showRandom by rememberSaveable { mutableStateOf(false) }
     val romPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -390,6 +391,7 @@ fun BottomScreen() {
                 Setting("🏠", "Launcher par défaut", "Faire de Thor Home l'écran d'accueil") {
                     openSettings(ctx, Settings.ACTION_HOME_SETTINGS)
                 },
+                Setting("👋", "Guide de démarrage", "Jeux, apparence et écran d'accueil") { showWelcome = true },
                 Setting("📶", "Wi-Fi", "Réseaux sans fil") { openSettings(ctx, Settings.ACTION_WIFI_SETTINGS) },
                 Setting("🎧", "Bluetooth", "Casques et manettes") { openSettings(ctx, Settings.ACTION_BLUETOOTH_SETTINGS) },
                 Setting("🔊", "Volume", "Réglages du son Android") { openSettings(ctx, Settings.ACTION_SOUND_SETTINGS) },
@@ -787,6 +789,22 @@ fun BottomScreen() {
         )
     }
 
+    fun closeWelcome() {
+        showWelcome = false
+        HomeState.setWelcomed()
+    }
+    // Les fenêtres ouvertes depuis le guide passent devant lui ; il revient ensuite
+    if (showWelcome && !showFolderStyles) {
+        WelcomeDialog(
+            onPickFolder = { folderPicker.launch(null) },
+            onFolderStyles = { showFolderStyles = true },
+            onThemes = {
+                closeWelcome()
+                tabIndex = tabs.indexOf(Tab.STORE)
+            },
+            onDismiss = { closeWelcome() },
+        )
+    }
     if (showImages) ImageToolDialog(onDismiss = { showImages = false })
     if (showQuick) QuickMenu(
         onSearch = { showSearch = true },
