@@ -1,8 +1,7 @@
 package com.thor.home
 
+import android.app.role.RoleManager
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Environment
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -23,11 +22,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 
 /** Thor Home est-il l'écran d'accueil choisi dans Android ? */
-private fun isDefaultHome(ctx: Context): Boolean {
-    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-    val found = ctx.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
-    return found?.activityInfo?.packageName == ctx.packageName
-}
+private fun isDefaultHome(ctx: Context): Boolean =
+    ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
 
 /** Guide du premier démarrage : les jeux, l'apparence, puis l'écran d'accueil. */
 @Composable

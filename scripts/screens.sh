@@ -88,14 +88,14 @@ shot 18-choix-image-2
 relance() { adb shell am force-stop com.thor.home; adb shell am start -W -n com.thor.home/.MainActivity; sleep 10; }
 relance
 pad BUTTON_START
-key DPAD_DOWN
+key DPAD_DOWN DPAD_LEFT
 pad BUTTON_A
 shot 21-recherche
 adb shell input text met
 shot 22-recherche-texte
 relance
 pad BUTTON_START
-key DPAD_DOWN DPAD_RIGHT
+key DPAD_DOWN
 pad BUTTON_A
 shot 23-au-hasard
 relance
