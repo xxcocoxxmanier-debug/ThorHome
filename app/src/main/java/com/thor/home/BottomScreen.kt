@@ -196,8 +196,11 @@ fun BottomScreen() {
     val items = remember(apps, romItems, romFolders) {
         (apps + romItems + romFolders + allAppsFolder(apps.size) + imageToolItem() + searchToolItem() + randomToolItem()).associateBy { it.pkg }
     }
-    val folderList = openFolder?.let { key ->
-        if (key == "apps") apps else HomeState.folderContent(key, romItems)
+    val folderSort by HomeState.folderSort.collectAsStateWithLifecycle()
+    val folderList = remember(openFolder, apps, romItems, folderSort) {
+        openFolder?.let { key ->
+            HomeState.sorted(key, if (key == "apps") apps else HomeState.folderContent(key, romItems))
+        }
     }
 
     // Première utilisation, puis pose des nouvelles consoles
@@ -439,6 +442,10 @@ fun BottomScreen() {
                                 stepSettings(1); true
                             } else false
                         Key.ButtonY -> { HomeState.resumeLast(ctx); true }
+                        Key.ButtonSelect ->
+                            if (tabs[tabIndex] == Tab.HOME && openFolder?.let(HomeState::sortable) == true) {
+                                HomeState.cycleSort(); true
+                            } else false
                         else -> false
                     }
                 } else false
@@ -526,21 +533,36 @@ fun BottomScreen() {
             Spacer(Modifier.size(6.dp))
         }
 
-        // ---- Dossier ouvert : fil d'Ariane
+        // ---- Dossier ouvert : fil d'Ariane, console précédente / suivante et tri
         if (tabs[tabIndex] == Tab.HOME && openFolder != null) {
             val title = items["folder:$openFolder"]
-            Text(
-                text = "◀  ${title?.label ?: ""}" + (title?.system?.let { "   ·   $it" } ?: ""),
+            @Composable
+            fun chip(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Text(
+                text = text,
                 color = Accent,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+                modifier = modifier
                     .clip(RoundedCornerShape(50))
-                    .clickable { HomeState.closeFolder() }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                chip(
+                    "◀  ${title?.label ?: ""}" + (title?.system?.let { "   ·   $it" } ?: ""),
+                    Modifier.weight(1f, fill = false),
+                ) { HomeState.closeFolder() }
+                Spacer(Modifier.weight(1f))
+                if (openFolder?.let(HomeState::sortable) == true) {
+                    chip("⇅  ${HomeState.sortNames[folderSort]}") { HomeState.cycleSort() }
+                }
+                if (openFolder != "apps") {
+                    chip("‹ L2") { HomeState.stepFolder(-1) }
+                    chip("R2 ›") { HomeState.stepFolder(1) }
+                }
+            }
             Spacer(Modifier.size(6.dp))
         }
 
@@ -675,7 +697,7 @@ fun BottomScreen() {
                 Tab.SETTINGS -> listOf("A" to "changer", "L2" to "R2 catégorie", "L1" to "R1 onglets", "START" to "menu")
                 Tab.HOME ->
                     if (openFolder == null) listOf("A" to "ouvrir", "X" to "options", "Y" to "reprendre", "START" to "menu")
-                    else listOf("A" to "lancer", "X" to "options", "B" to "retour", "START" to "menu")
+                    else listOf("A" to "lancer", "X" to "options", "B" to "retour", "SELECT" to "tri", "START" to "menu")
             },
             Modifier.fillMaxWidth().padding(top = 8.dp),
         )

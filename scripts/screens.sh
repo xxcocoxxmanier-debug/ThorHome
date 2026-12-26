@@ -72,6 +72,11 @@ key BACK
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 pad BUTTON_A
 shot 17-dossier-avec-images 6
+pad BUTTON_R2
+shot 17b-console-suivante
+pad BUTTON_L2
+pad BUTTON_SELECT
+shot 17c-tri
 pad BUTTON_X
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
 pad BUTTON_A

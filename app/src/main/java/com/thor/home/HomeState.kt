@@ -563,6 +563,28 @@ object HomeState {
         }
     }
 
+    // Tri des jeux dans un dossier : 0 = par nom, 1 = derniers joués, 2 = plus joués
+    val sortNames = listOf("Nom", "Récents", "Plus joués")
+    private val _folderSort = MutableStateFlow(0)
+    val folderSort: StateFlow<Int> = _folderSort.asStateFlow()
+
+    fun cycleSort() {
+        _folderSort.value = (_folderSort.value + 1) % sortNames.size
+    }
+
+    /** « Récents » et « Plus joués » ont déjà leur ordre : on ne les retrie pas. */
+    fun sortable(key: String): Boolean = key != "recent" && key != "top"
+
+    fun sorted(key: String, list: List<AppItem>): List<AppItem> {
+        if (!sortable(key)) return list
+        val played = _stats.value
+        return when (_folderSort.value) {
+            1 -> list.sortedByDescending { played[it.pkg]?.last ?: 0L }
+            2 -> list.sortedByDescending { played[it.pkg]?.count ?: 0 }
+            else -> list
+        }
+    }
+
     fun closeFolder() {
         _openFolder.value = null
     }

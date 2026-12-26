@@ -152,6 +152,23 @@ private fun SlotContent(slot: Slot, item: AppItem?, roms: Boolean = false) {
             item != null -> {
                 val cover = item.tile ?: item.rememberCover()
                 val folder = item.pkg.startsWith("folder:")
+                // Jeu sans jaquette : son nom en grand, sinon tous ceux d'une console se ressemblent
+                if (cover == null && item.pkg.startsWith("rom:")) {
+                    Image(item.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                    Text(
+                        text = (if (item.fav) "★ " else "") + item.label,
+                        color = Color.White,
+                        fontSize = if (slot.w > 1) 18.sp else 12.sp,
+                        lineHeight = if (slot.w > 1) 22.sp else 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(6.dp),
+                    )
+                    return@Box
+                }
                 if (cover != null) {
                     Image(cover, item.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
@@ -163,7 +180,8 @@ private fun SlotContent(slot: Slot, item: AppItem?, roms: Boolean = false) {
                 Text(
                     text = (if (item.fav) "★ " else "") + item.label,
                     color = if (cover != null) Color.White else Txt,
-                    fontSize = if (slot.w > 1) 14.sp else 11.sp,
+                    // Les noms longs (« Game Boy Advance ») tiennent en entier
+                    fontSize = if (slot.w > 1) 14.sp else if (item.label.length > 14) 9.5.sp else 11.sp,
                     fontWeight = if (folder) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
