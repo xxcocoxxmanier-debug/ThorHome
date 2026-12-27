@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -183,6 +185,16 @@ private fun ShowcaseBackdrop(s: AppItem?, animations: Boolean) {
                 modifier = Modifier.fillMaxSize().blur(70.dp),
             )
         }
+        // Halo de la couleur de la sélection
+        val tint = toolTint(s.pkg).takeIf { it != Color.Unspecified } ?: tintOf(s.tile ?: s.icon)
+        if (tint != Color.Unspecified) {
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    val center = Offset(size.width * 0.3f, size.height * 0.5f)
+                    drawRect(Brush.radialGradient(listOf(tint.copy(alpha = if (hero != null) 0.2f else 0.55f), Color.Transparent), center, size.width * 0.55f))
+                },
+            )
+        }
         Box(
             Modifier.fillMaxSize()
                 .background(Brush.verticalGradient(listOf(Bg.copy(alpha = 0.35f), Color.Transparent, Bg.copy(alpha = 0.85f))))
@@ -205,6 +217,13 @@ private fun Details(s: AppItem, content: List<AppItem>, stat: HomeState.PlayStat
     ) {
         // Avec une grande image, pas de vignette par-dessus
         if (!hasHero) {
+            val animations by HomeState.animations.collectAsStateWithLifecycle()
+            val float = if (!animations) 0f else rememberInfiniteTransition(label = "flotte").animateFloat(
+                initialValue = -1f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(2_600), RepeatMode.Reverse),
+                label = "flotte",
+            ).value
             val art = cover ?: s.icon
             val shape = RoundedCornerShape(if (cover != null) 14.dp else corner + 22.dp)
             val ratio = (art.width.toFloat() / art.height).coerceIn(0.6f, 1.6f)
@@ -217,6 +236,7 @@ private fun Details(s: AppItem, content: List<AppItem>, stat: HomeState.PlayStat
                 modifier = Modifier
                     .fillMaxHeight(0.86f)
                     .heightIn(max = 260.dp)
+                    .graphicsLayer { translationY = float * 5.dp.toPx() }
                     .aspectRatio(ratio, matchHeightConstraintsFirst = true)
                     .then(
                         if (plain) Modifier
@@ -260,14 +280,23 @@ private fun Details(s: AppItem, content: List<AppItem>, stat: HomeState.PlayStat
             } else {
                 // Quelques jeux du dossier : ceux qui ont une image d'abord
                 val shown = content.sortedByDescending { it.tile != null || it.coverKey != null }.take(4)
-                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    shown.forEach {
+                Row(Modifier.padding(top = 12.dp, start = 4.dp), horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                    shown.forEachIndexed { i, it ->
                         Image(
                             bitmap = it.rememberArt(),
                             contentDescription = it.label,
                             // Les jaquettes remplissent leur carte ; les icônes d'applis restent entières
                             contentScale = if (it.pkg.startsWith("rom:")) ContentScale.Crop else ContentScale.Fit,
-                            modifier = Modifier.size(width = 66.dp, height = 88.dp).clip(RoundedCornerShape(10.dp)),
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    val from = i - (shown.size - 1) / 2f
+                                    rotationZ = from * 6f
+                                    translationY = from * from * 3.dp.toPx()
+                                }
+                                .size(width = 84.dp, height = 112.dp)
+                                .shadow(12.dp, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
                         )
                     }
                 }

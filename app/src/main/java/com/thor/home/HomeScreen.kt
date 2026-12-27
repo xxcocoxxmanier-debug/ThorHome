@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -112,24 +113,6 @@ class HomeActions(
 
 private fun selectId(id: String?, items: Map<String, AppItem>) = HomeState.select(id?.let { items[it] })
 
-/** Les quatre coins lumineux du curseur. */
-private fun Modifier.cursorCorners(color: Color): Modifier = drawWithContent {
-    drawContent()
-    val len = size.minDimension * 0.24f
-    val w = 4.dp.toPx()
-    val x1 = size.width - w / 2
-    val y1 = size.height - w / 2
-    val m = w / 2
-    fun line(ax: Float, ay: Float, bx: Float, by: Float) {
-        drawLine(color.copy(alpha = 0.35f), Offset(ax, ay), Offset(bx, by), w * 2.4f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(color, Offset(ax, ay), Offset(bx, by), w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-    }
-    line(m, m, len, m); line(m, m, m, len)
-    line(x1, m, x1 - len, m); line(x1, m, x1, len)
-    line(m, y1, len, y1); line(m, y1, m, y1 - len)
-    line(x1, y1, x1 - len, y1); line(x1, y1, x1, y1 - len)
-}
-
 private fun Modifier.touch(key: Any, onTap: () -> Unit, onHold: () -> Unit): Modifier =
     pointerInput(key) { detectTapGestures(onTap = { onTap() }, onLongPress = { onHold() }) }
 
@@ -138,12 +121,21 @@ private fun Modifier.touch(key: Any, onTap: () -> Unit, onHold: () -> Unit): Mod
 private fun SlotContent(slot: Slot, item: AppItem?, roms: Boolean = false) {
     val corner = LocalPalette.current.corner.dp
     val shape = RoundedCornerShape(corner)
+    val widget = slot.id.startsWith("widget:")
+    val folder = item?.pkg?.startsWith("folder:") == true
+    val tool = if (widget || item == null) Color.Unspecified else toolTint(item.pkg)
+    val tint = when {
+        widget || item == null -> Color.Unspecified
+        tool != Color.Unspecified -> tool
+        else -> tintOf(item.tile ?: item.icon)
+    }
+    // Dossiers et outils en couleurs franches, applis et jeux plus doux
+    val vivid = folder || tool != Color.Unspecified
     Box(
         Modifier
             .fillMaxSize()
-            .clip(shape)
-            .background(Panel)
-            .border(1.dp, Accent.copy(alpha = 0.35f), shape),
+            .tileSurface(tint, shape, vivid)
+            .gloss(),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -179,7 +171,7 @@ private fun SlotContent(slot: Slot, item: AppItem?, roms: Boolean = false) {
                 }
                 Text(
                     text = (if (item.fav) "★ " else "") + item.label,
-                    color = if (cover != null) Color.White else Txt,
+                    color = if (cover != null || vivid) Color.White else Txt,
                     // Les noms longs (« Game Boy Advance ») tiennent en entier
                     fontSize = if (slot.w > 1) 14.sp else if (item.label.length > 14) 9.5.sp else 11.sp,
                     fontWeight = if (folder) FontWeight.Bold else FontWeight.Medium,
@@ -189,7 +181,10 @@ private fun SlotContent(slot: Slot, item: AppItem?, roms: Boolean = false) {
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(if (cover != null) Color.Black.copy(alpha = 0.6f) else Color.Transparent)
+                        .background(
+                            if (cover != null) Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))
+                            else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)),
+                        )
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 )
             }
@@ -429,7 +424,7 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
                     val open by rememberUpdatedState<() -> Unit>({ cy = -1; cx = i; activate(id) })
                     val hold by rememberUpdatedState<() -> Unit>({ cy = -1; cx = i; actions.options(id) })
                     Box(
-                        Modifier.size(46.dp).then(if (here) Modifier.cursorCorners(Accent) else Modifier)
+                        Modifier.size(46.dp).then(if (here) Modifier.cursorRing(Accent, LocalPalette.current.corner.dp) else Modifier)
                             .padding(5.dp).touch(id, { open() }, { hold() }),
                     ) {
                         Image(
@@ -460,7 +455,7 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
                         Box(
                             Modifier
                                 .size(if (s.w > s.h) side * 1.5f else side, side)
-                                .then(if (here) Modifier.cursorCorners(Accent) else Modifier)
+                                .then(if (here) Modifier.cursorRing(Accent, LocalPalette.current.corner.dp) else Modifier)
                                 .padding(6.dp)
                                 .alpha(if (moving == s.id) 0.6f else 1f)
                                 .touch(s.id, { open() }, { hold() }),
@@ -470,7 +465,7 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
                         val here = cy >= 0 && index == ordered.size
                         val add by rememberUpdatedState<() -> Unit>({ cy = 0; index = ordered.size; actions.add(page, 0, 0) })
                         Box(
-                            Modifier.size(118.dp).then(if (here) Modifier.cursorCorners(Accent) else Modifier)
+                            Modifier.size(118.dp).then(if (here) Modifier.cursorRing(Accent, LocalPalette.current.corner.dp) else Modifier)
                                 .padding(6.dp).clip(RoundedCornerShape(16.dp)).background(Panel)
                                 .touch("plus", { add() }, { add() }),
                             contentAlignment = Alignment.Center,
@@ -515,7 +510,7 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
                                 .touch("$x,$y", { onCell(x, y, false) }, { onCell(x, y, true) }),
                         )
                     }
-                    visible.filter { it.page == page && it.id != moving }.forEach { s ->
+                    visible.filter { it.page == page && it.id != moving }.forEach { s -> key(s.id) {
                         val zoomed = cy >= 0 && moving == null && s.id == currentId
                         val zoom by animateFloatAsState(if (zoomed) 1.07f else 1f, label = "zoom")
                         Box(
@@ -528,9 +523,10 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
                                     scaleY = zoom
                                 }
                                 .padding(5.dp)
-                                .touch(s, { onCell(s.x, s.y, false) }, { onCell(s.x, s.y, true) }),
+                                .touch(s, { onCell(s.x, s.y, false) }, { onCell(s.x, s.y, true) })
+                                .popIn(page, s.y * HomeLayout.COLS + s.x),
                         ) { SlotContent(s, items[s.id]) }
-                    }
+                    } }
                     val held = visible.firstOrNull { it.id == moving }
                     if (held != null && cy >= 0) {
                         Box(
@@ -545,7 +541,7 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
                         else under ?: Slot("", page, cx, cy)
                         val px by animateDpAsState(cell * box.x, label = "cx")
                         val py by animateDpAsState(cell * box.y, label = "cy")
-                        Box(Modifier.offset(px, py).size(cell * box.w, cell * box.h).cursorCorners(Accent))
+                        Box(Modifier.offset(px, py).size(cell * box.w, cell * box.h).zIndex(2f).cursorRing(Accent, LocalPalette.current.corner.dp))
                     }
                 }
             }
@@ -570,7 +566,7 @@ fun FolderGrid(list: List<AppItem>, tileSize: Int, actions: HomeActions, focus: 
     val current = list.getOrNull(index.coerceIn(0, maxOf(list.size - 1, 0)))
     LaunchedEffect(current) { HomeState.select(current) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = maxOf((maxWidth.value / tileSize).toInt(), 2)
+        val columns = maxOf((maxWidth.value / (tileSize * 1.2f)).toInt(), 2)
         LaunchedEffect(index, list.size) {
             if (index >= list.size) index = maxOf(list.size - 1, 0)
             val shown = state.layoutInfo.visibleItemsInfo
@@ -607,9 +603,11 @@ fun FolderGrid(list: List<AppItem>, tileSize: Int, actions: HomeActions, focus: 
                 Box(
                     Modifier
                         .aspectRatio(1f)
-                        .then(if (i == index) Modifier.cursorCorners(Accent) else Modifier)
-                        .padding(5.dp)
-                        .touch(item.pkg, { open() }, { hold() }),
+                        .then(if (i == index) Modifier.cursorRing(Accent, LocalPalette.current.corner.dp) else Modifier)
+                        .zIndex(if (i == index) 1f else 0f)
+                        .padding(6.dp)
+                        .touch(item.pkg, { open() }, { hold() })
+                        .popIn(Unit, i),
                 ) { SlotContent(Slot(item.pkg, 0, 0, 0), item) }
             }
         }

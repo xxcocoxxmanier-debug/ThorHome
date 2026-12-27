@@ -1075,7 +1075,7 @@ object HomeState {
         prefs.edit().putBoolean("sounds", value).apply()
     }
 
-    private val _themeName = MutableStateFlow("Nuit")
+    private val _themeName = MutableStateFlow("Fond Aurore")
     val themeName: StateFlow<String> = _themeName.asStateFlow()
 
     /** Largeur minimale d'une tuile en dp : plus petit = plus de colonnes. */
@@ -1179,7 +1179,7 @@ object HomeState {
             ?: ScrapeSource.AUTO
         _hiddenCount.value = prefs.getStringSet("hidden", emptySet()).orEmpty().size
         prefs.getString("themes_cache", null)?.let { Themes.setRemote(Themes.parse(it)) }
-        _themeName.value = prefs.getString("theme_name", "Nuit") ?: "Nuit"
+        _themeName.value = prefs.getString("theme_name", "Fond Aurore") ?: "Fond Aurore"
         Themes.catalogUrl = prefs.getString("catalog_url", Themes.CATALOG_URL).orEmpty()
         _catalogUrl.value = Themes.catalogUrl
         if (Themes.catalogUrl.isNotBlank()) refreshThemes()

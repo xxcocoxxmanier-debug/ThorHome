@@ -535,37 +535,15 @@ fun BottomScreen() {
             Spacer(Modifier.size(6.dp))
         }
 
-        // ---- Dossier ouvert : fil d'Ariane, console précédente / suivante et tri
+        // ---- Dossier ouvert : bannière à la couleur de la console, voisines et tri
         if (tabs[tabIndex] == Tab.HOME && openFolder != null) {
-            val title = items["folder:$openFolder"]
-            @Composable
-            fun chip(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Text(
-                text = text,
-                color = Accent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable(onClick = onClick)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            val folder = items["folder:$openFolder"]
+            FolderBanner(
+                folder = folder,
+                sort = if (openFolder?.let(HomeState::sortable) == true) HomeState.sortNames[folderSort] else null,
+                canStep = openFolder != "apps",
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                chip(
-                    "◀  ${title?.label ?: ""}" + (title?.system?.let { "   ·   $it" } ?: ""),
-                    Modifier.weight(1f, fill = false),
-                ) { HomeState.closeFolder() }
-                Spacer(Modifier.weight(1f))
-                if (openFolder?.let(HomeState::sortable) == true) {
-                    chip("⇅  ${HomeState.sortNames[folderSort]}") { HomeState.cycleSort() }
-                }
-                if (openFolder != "apps") {
-                    chip("‹ L2") { HomeState.stepFolder(-1) }
-                    chip("R2 ›") { HomeState.stepFolder(1) }
-                }
-            }
-            Spacer(Modifier.size(6.dp))
+            Spacer(Modifier.size(8.dp))
         }
 
         // ---- Contenu (apparaît en fondu avec un léger zoom à chaque changement d'onglet ou de dossier)
@@ -1253,5 +1231,51 @@ private fun ThemeCard(
             fontSize = 11.sp,
             maxLines = 2,
         )
+    }
+}
+
+@Composable
+private fun FolderBanner(folder: AppItem?, sort: String?, canStep: Boolean) {
+    val shape = RoundedCornerShape(18.dp)
+    val tint = folder?.let { toolTint(it.pkg).takeIf { c -> c != Color.Unspecified } ?: tintOf(it.icon) } ?: Color.Unspecified
+
+    @Composable
+    fun chip(text: String, onClick: () -> Unit) = Text(
+        text = text,
+        color = Color.White,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.28f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+
+    Row(
+        Modifier.fillMaxWidth().tileSurface(tint, shape, vivid = true).gloss()
+            .clickable { HomeState.closeFolder() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (folder != null) {
+            Image(folder.icon, null, contentScale = ContentScale.Fit, modifier = Modifier.size(52.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(
+                folder?.label ?: "", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            folder?.system?.let {
+                Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (sort != null) chip("⇅ $sort") { HomeState.cycleSort() }
+        if (canStep) {
+            chip("‹ L2") { HomeState.stepFolder(-1) }
+            chip("R2 ›") { HomeState.stepFolder(1) }
+        }
     }
 }

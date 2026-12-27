@@ -141,6 +141,17 @@ key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 shot 19-vitrine-dossier 5
 pad BUTTON_A
 shot 20-vitrine-jeu 5
+# La vitrine seule, en plein écran, pour juger son apparence
+adb shell settings delete global overlay_display_devices
+adb root; sleep 3
+adb shell wm size 1920x1080
+adb shell am force-stop com.thor.home
+adb shell am start -W -n com.thor.home/.MainActivity
+sleep 10
+key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+adb shell settings put system accelerometer_rotation 0
+adb shell am start -n com.thor.home/.TopActivity
+shot 40-vitrine-seule 6
 adb shell dumpsys activity activities | grep -E "Display #|ResumedActivity|thor.home" > shots/activites.txt
 adb logcat -d AndroidRuntime:E ThorHome:V '*:S' > shots/erreurs.txt
 exit 0
