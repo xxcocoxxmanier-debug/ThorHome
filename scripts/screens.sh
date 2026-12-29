@@ -153,7 +153,9 @@ adb pull /sdcard/ouverture.mp4 shots/39-ouverture.mp4
 adb root; sleep 3
 adb shell am force-stop com.thor.home
 adb shell "sed -i '/swap_screens/d; s#</map>#<boolean name=\"swap_screens\" value=\"true\" /></map>#' /data/data/com.thor.home/shared_prefs/home.xml"
-adb shell am start -W -n com.thor.home/.MainActivity
+# Comme sur la Thor : Thor Home est l'accueil du téléphone
+adb shell cmd package set-home-activity com.thor.home/.MainActivity
+adb shell input keyevent KEYCODE_HOME
 sleep 12
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 shot 40-vitrine-seule 6

@@ -2,7 +2,6 @@ package com.thor.home
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +54,16 @@ fun BootIntro(withSound: Boolean) {
         introDone = true
         if (first && withSound) Sounds.play(Sounds.Fx.BOOT)
         if (visible) {
-            progress.animateTo(1f, tween(1_700, easing = LinearEasing))
+            // Au démarrage l'accueil se construit et des images sautent : on avance image par
+            // image, d'un pas limité, pour que l'animation soit vue en entier
+            withFrameNanos { }
+            var last = withFrameNanos { it }
+            while (progress.value < 1f) {
+                val now = withFrameNanos { it }
+                val step = ((now - last) / 1_000_000f).coerceAtMost(50f)
+                last = now
+                progress.snapTo((progress.value + step / 1_700f).coerceAtMost(1f))
+            }
             visible = false
         }
     }
