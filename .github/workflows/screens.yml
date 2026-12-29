@@ -48,5 +48,6 @@ jobs:
           git rm -rfq .
           cp /tmp/shots/* .
           git add ./*.png ./*.txt
+          git add ./*.mp4 || true
           git commit -qm "Captures de ${GITHUB_SHA}"
           git push -qf origin captures
