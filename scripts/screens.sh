@@ -141,16 +141,20 @@ key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 shot 19-vitrine-dossier 5
 pad BUTTON_A
 shot 20-vitrine-jeu 5
-# La vitrine seule : un seul écran, rôles inversés dans les préférences
-adb shell settings delete global overlay_display_devices
+# Animation d'ouverture : filmée, car une capture isolée arrive trop tôt ou trop tard
+adb shell am force-stop com.thor.home
+adb shell "screenrecord --time-limit 7 /sdcard/ouverture.mp4" &
+sleep 1
+adb shell am start -n com.thor.home/.MainActivity
+wait
+adb pull /sdcard/ouverture.mp4 shots/39-ouverture.mp4
+
+# La vitrine sur le grand écran : rôles inversés dans les préférences
 adb root; sleep 3
-adb shell wm size 1920x1080
 adb shell am force-stop com.thor.home
 adb shell "sed -i '/swap_screens/d; s#</map>#<boolean name=\"swap_screens\" value=\"true\" /></map>#' /data/data/com.thor.home/shared_prefs/home.xml"
-adb shell am start -n com.thor.home/.MainActivity
-sleep 0.9
-adb exec-out screencap -p > shots/39-ouverture.png
-sleep 10
+adb shell am start -W -n com.thor.home/.MainActivity
+sleep 12
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 shot 40-vitrine-seule 6
 adb shell dumpsys activity activities | grep -E "Display #|ResumedActivity|thor.home" > shots/activites.txt

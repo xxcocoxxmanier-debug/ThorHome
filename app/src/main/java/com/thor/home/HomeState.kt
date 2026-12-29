@@ -530,7 +530,7 @@ object HomeState {
             if (badge != null) {
                 val r = 46f
                 val cx = f - r - 12f
-                val cy = f - r - 12f
+                val cy = r + 12f // en haut : le bas est réservé au nom du jeu
                 canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
                 canvas.drawBitmap(badge, cx - 36f, cy - 36f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             }

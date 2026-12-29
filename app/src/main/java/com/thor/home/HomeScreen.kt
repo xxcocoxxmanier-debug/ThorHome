@@ -146,17 +146,21 @@ private fun SlotContent(slot: Slot, item: AppItem?, roms: Boolean = false) {
                 // Jeu sans jaquette : son nom en grand, sinon tous ceux d'une console se ressemblent
                 if (cover == null && item.pkg.startsWith("rom:")) {
                     Image(item.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
                     Text(
                         text = (if (item.fav) "★ " else "") + item.label,
                         color = Color.White,
                         fontSize = if (slot.w > 1) 18.sp else 12.sp,
                         lineHeight = if (slot.w > 1) 22.sp else 15.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 4,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(6.dp),
+                        // En bas, sur un voile : les couleurs et le sigle de la console restent visibles
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
+                            .padding(horizontal = 5.dp, vertical = 4.dp),
                     )
                     return@Box
                 }
