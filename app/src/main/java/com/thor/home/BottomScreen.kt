@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
 import android.content.Intent
 import android.provider.Settings
 import android.net.Uri
-import android.view.SoundEffectConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.OutlinedTextField
@@ -95,7 +94,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1064,8 +1062,6 @@ private fun Tile(
     iconFraction: Float = 0.58f,
     photo: ImageBitmap? = null,
 ) {
-    val view = LocalView.current
-    val sounds by HomeState.sounds.collectAsStateWithLifecycle()
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "tileScale")
     val shape = RoundedCornerShape(LocalPalette.current.corner.dp)
@@ -1077,7 +1073,7 @@ private fun Tile(
                 focused = it.isFocused
                 if (it.isFocused) {
                     onFocus()
-                    if (sounds) view.playSoundEffect(SoundEffectConstants.NAVIGATION_DOWN)
+                    Sounds.play(Sounds.Fx.MOVE)
                 }
             }
             .onKeyEvent { e ->
@@ -1104,7 +1100,7 @@ private fun Tile(
             .combinedClickable(
                 onLongClick = onX,
                 onClick = {
-                    if (sounds) view.playSoundEffect(SoundEffectConstants.CLICK)
+                    Sounds.play(Sounds.Fx.OK)
                     onClick()
                 },
             )

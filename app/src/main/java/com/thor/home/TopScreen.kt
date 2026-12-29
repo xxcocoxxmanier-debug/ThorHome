@@ -67,7 +67,13 @@ fun RoleScreen() {
     LaunchedEffect(isInterface) {
         (ctx as? Activity)?.setShowcaseWindow(!isInterface)
     }
-    if (isInterface) BottomScreen() else TopScreen()
+    val launching by HomeState.launching.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize()) {
+        if (isInterface) BottomScreen() else TopScreen()
+        launching?.let { if (isInterface) LaunchCurtain(it) }
+        // Un seul des deux écrans joue le son
+        BootIntro(withSound = isInterface)
+    }
 }
 
 /**

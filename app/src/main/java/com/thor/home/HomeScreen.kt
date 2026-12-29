@@ -3,7 +3,6 @@ package com.thor.home
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.view.SoundEffectConstants
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -297,7 +296,6 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
     val slots by HomeLayout.slots.collectAsStateWithLifecycle()
     val dock by HomeLayout.dock.collectAsStateWithLifecycle()
     val moving by HomeState.movingId.collectAsStateWithLifecycle()
-    val sounds by HomeState.sounds.collectAsStateWithLifecycle()
     val view = LocalView.current
     val layout = LocalPalette.current.layout
     val row = layout == ListLayout.SHELF || layout == ListLayout.CARDS
@@ -320,11 +318,12 @@ fun HomeGrid(items: Map<String, AppItem>, actions: HomeActions, focus: FocusRequ
     }
     LaunchedEffect(currentId, items[currentId]) { selectId(currentId, items) }
 
-    fun click() { if (sounds) view.playSoundEffect(SoundEffectConstants.CLICK) }
-    fun tick() { if (sounds) view.playSoundEffect(SoundEffectConstants.NAVIGATION_DOWN) }
+    fun click() { Sounds.play(Sounds.Fx.OK) }
+    fun tick() { Sounds.play(Sounds.Fx.MOVE) }
 
     fun activate(id: String?) {
-        click()
+        // Ouvrir un jeu, un dossier ou une appli a son propre son
+        if (id == null || id !in items) click()
         if (id == null) actions.add(page, cx, cy.coerceAtLeast(0))
         else if (id == "widget:last") HomeState.resumeLast(view.context)
         else items[id]?.let { actions.open(it) }

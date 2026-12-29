@@ -593,6 +593,7 @@ object HomeState {
     }
 
     fun closeFolder() {
+        if (_openFolder.value != null) Sounds.play(Sounds.Fx.BACK)
         _openFolder.value = null
     }
 
@@ -1161,6 +1162,7 @@ object HomeState {
         HomeLayout.init(app)
         MyThemes.init(app)
         prefs = app.getSharedPreferences("home", Context.MODE_PRIVATE)
+        Sounds.init(app)
         _gameOnTop.value = prefs.getBoolean("game_on_top", true)
         _homeBringsTop.value = prefs.getBoolean("home_brings_top", true)
         _sounds.value = prefs.getBoolean("sounds", true)
@@ -1364,9 +1366,39 @@ object HomeState {
     /** Lance une application : les jeux partent sur l'écran du haut (si le réglage est actif). */
     fun launch(ctx: Context, item: AppItem) {
         if (item.pkg.startsWith("folder:")) {
+            Sounds.play(Sounds.Fx.OK)
             _openFolder.value = item.pkg.removePrefix("folder:")
             return
         }
+        if (!item.isGame) {
+            Sounds.play(Sounds.Fx.OK)
+            startItem(ctx, item)
+            return
+        }
+        // Un jeu : on laisse voir sa jaquette s'avancer avant de passer la main à l'émulateur
+        if (_launching.value != null) return
+        Sounds.play(Sounds.Fx.LAUNCH)
+        if (!_animations.value) {
+            startItem(ctx, item)
+            return
+        }
+        _launching.value = item
+        scope.launch(Dispatchers.Main) {
+            try {
+                delay(550)
+                startItem(ctx, item)
+                delay(700)
+            } finally {
+                _launching.value = null
+            }
+        }
+    }
+
+    private val _launching = MutableStateFlow<AppItem?>(null)
+    /** Le jeu en train de démarrer, pour l'animation de lancement. */
+    val launching: StateFlow<AppItem?> = _launching.asStateFlow()
+
+    private fun startItem(ctx: Context, item: AppItem) {
         if (item.pkg.startsWith("rom:")) {
             launchRom(ctx, item)
             return
