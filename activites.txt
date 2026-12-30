@@ -1,0 +1,60 @@
+Display #0 (activities from top to bottom):
+    * Task{4d06c80 #26 type=home A=10126:com.thor.home U=0 rootTaskId=1 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
+      topResumedActivity=ActivityRecord{fdcd6dd u0 com.thor.home/.MainActivity} t26}
+      * Hist  #0: ActivityRecord{fdcd6dd u0 com.thor.home/.MainActivity} t26}
+        packageName=com.thor.home processName=com.thor.home
+        app=ProcessRecord{8b2923 4425:com.thor.home/u0a126}
+        Intent { act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.thor.home/.MainActivity (has extras) }
+        rootOfTask=true task=Task{4d06c80 #26 type=home A=10126:com.thor.home}
+        taskAffinity=10126:com.thor.home
+        mActivityComponent=com.thor.home/.MainActivity
+        baseDir=/data/app/~~ZZdlqYG1uSyxCYxDQ628ng==/com.thor.home-1NcBRrzoCtHC9QqQFEh5Eg==/base.apk
+        dataDir=/data/user/0/com.thor.home
+        windows=[Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}]
+      launchedFromUid=10126 launchedFromPackage=com.thor.home launchedFromFeature=null userId=0
+      Intent { act=android.intent.action.VIEW cat=[android.intent.category.DEFAULT] dat=content://com.thor.home.roms/document/%2Fstorage%2Femulated%2F0%2FROMs%2Fpsp%2FTest%20Portable.iso typ=application/octet-stream flg=0x14008001 cmp=org.ppsspp.ppsspp/.PpssppActivity clip={text/uri-list hasLabel(3) {U(content)}} }
+      launchedFromUid=10126 launchedFromPackage=com.thor.home launchedFromFeature=null userId=0
+      Intent { act=android.intent.action.VIEW cat=[android.intent.category.DEFAULT] dat=content://com.thor.home.roms/document/%2Fstorage%2Femulated%2F0%2FROMs%2Fn64%2FMario%20Kart%2064.z64 flg=0x10000001 cmp=org.mupen64plusae.v3.fzurita/paulscode.android.mupen64plusae.SplashActivity clip={text/uri-list hasLabel(3) {U(content)}} }
+      launchedFromUid=10126 launchedFromPackage=com.thor.home launchedFromFeature=null userId=0
+      Intent { act=android.intent.action.VIEW cat=[android.intent.category.DEFAULT] dat=content://com.thor.home.roms/document/%2Fstorage%2Femulated%2F0%2FROMs%2F3ds%2FPokemon%20Soleil.3ds typ=application/octet-stream flg=0x14008001 cmp=org.azahar_emu.azahar/org.citra.citra_emu.activities.EmulationActivity clip={text/uri-list hasLabel(3) {U(content)}} }
+    Resumed: ActivityRecord{fdcd6dd u0 com.thor.home/.MainActivity} t26}
+Display #2 (activities from top to bottom):
+  * Task{5723b6f #27 type=standard A=10126:com.thor.home.top U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
+    topResumedActivity=ActivityRecord{aafc8e4 u0 com.thor.home/.TopActivity} t27}
+    * Hist  #0: ActivityRecord{aafc8e4 u0 com.thor.home/.TopActivity} t27}
+      packageName=com.thor.home processName=com.thor.home
+      launchedFromUid=10126 launchedFromPackage=com.thor.home launchedFromFeature=null userId=0
+      app=ProcessRecord{8b2923 4425:com.thor.home/u0a126}
+      Intent { flg=0x10820000 cmp=com.thor.home/.TopActivity }
+      rootOfTask=true task=Task{5723b6f #27 type=standard A=10126:com.thor.home.top}
+      taskAffinity=10126:com.thor.home.top
+      mActivityComponent=com.thor.home/.TopActivity
+      baseDir=/data/app/~~ZZdlqYG1uSyxCYxDQ628ng==/com.thor.home-1NcBRrzoCtHC9QqQFEh5Eg==/base.apk
+      dataDir=/data/user/0/com.thor.home
+      windows=[Window{7dbbbae u0 com.thor.home/com.thor.home.TopActivity}]
+    Resumed: ActivityRecord{aafc8e4 u0 com.thor.home/.TopActivity} t27}
+  ResumedActivity: ActivityRecord{fdcd6dd u0 com.thor.home/.MainActivity} t26}
+  deepestLastOrientationSource=ActivityRecord{fdcd6dd u0 com.thor.home/.MainActivity} t26}
+  mCurrentFocus=Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+  mFocusedApp=ActivityRecord{fdcd6dd u0 com.thor.home/.MainActivity} t26}
+  mObscuringWindow=Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+        * Task{4d06c80 #26 type=home A=10126:com.thor.home U=0 rootTaskId=1 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
+          * ActivityRecord{fdcd6dd u0 com.thor.home/.MainActivity} t26}
+    mFocusedWindow=Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+    mTopFullscreenOpaqueWindowState=Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+      Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+      ITYPE_IME -> Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+      ITYPE_STATUS_BAR -> Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+        mPendingControlTarget=Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+        mControlTarget=Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+        mControlTarget=Window{3093314 u0 com.thor.home/com.thor.home.MainActivity}
+  deepestLastOrientationSource=ActivityRecord{aafc8e4 u0 com.thor.home/.TopActivity} t27}
+  mFocusedApp=ActivityRecord{aafc8e4 u0 com.thor.home/.TopActivity} t27}
+  mObscuringWindow=Window{7dbbbae u0 com.thor.home/com.thor.home.TopActivity}
+      mPreferredTopFocusableRootTask=Task{5723b6f #27 type=standard A=10126:com.thor.home.top}
+      mLastFocusedRootTask=Task{5723b6f #27 type=standard A=10126:com.thor.home.top}
+      * Task{5723b6f #27 type=standard A=10126:com.thor.home.top U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
+        * ActivityRecord{aafc8e4 u0 com.thor.home/.TopActivity} t27}
+    mTopFullscreenOpaqueWindowState=Window{7dbbbae u0 com.thor.home/com.thor.home.TopActivity}
+        (fullscreen) Task{5723b6f #27 type=standard A=10126:com.thor.home.top}
+  VisibleActivityProcess:[ ProcessRecord{8b2923 4425:com.thor.home/u0a126}]

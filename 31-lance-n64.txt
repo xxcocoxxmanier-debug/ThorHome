@@ -1,0 +1,1 @@
+  mCurrentFocus=Window{a1a5709 u0 org.mupen64plusae.v3.fzurita/paulscode.android.mupen64plusae.SplashActivity}

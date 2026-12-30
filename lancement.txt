@@ -1,0 +1,16 @@
+--------- beginning of main
+12-30 17:38:41.628  3741  3741 I PROBE   : paquet org.azahar_emu.azahar
+12-30 17:38:41.628  3741  3741 I PROBE   : action android.intent.action.VIEW
+12-30 17:38:41.628  3741  3741 I PROBE   : data content://com.thor.home.roms/document/%2Fstorage%2Femulated%2F0%2FROMs%2F3ds%2FPokemon%20Soleil.3ds
+12-30 17:38:41.628  3741  3741 I PROBE   : LECTURE OK : test
+12-30 17:38:41.628  3741  3741 I PROBE   : nom Pokemon Soleil.3ds
+12-30 17:39:08.154  3884  3884 I PROBE   : paquet org.mupen64plusae.v3.fzurita
+12-30 17:39:08.154  3884  3884 I PROBE   : action android.intent.action.VIEW
+12-30 17:39:08.154  3884  3884 I PROBE   : data content://com.thor.home.roms/document/%2Fstorage%2Femulated%2F0%2FROMs%2Fn64%2FMario%20Kart%2064.z64
+12-30 17:39:08.154  3884  3884 I PROBE   : LECTURE OK : test
+12-30 17:39:08.154  3884  3884 I PROBE   : nom Mario Kart 64.z64
+12-30 17:39:35.002  4031  4031 I PROBE   : paquet org.ppsspp.ppsspp
+12-30 17:39:35.002  4031  4031 I PROBE   : action android.intent.action.VIEW
+12-30 17:39:35.002  4031  4031 I PROBE   : data content://com.thor.home.roms/document/%2Fstorage%2Femulated%2F0%2FROMs%2Fpsp%2FTest%20Portable.iso
+12-30 17:39:35.002  4031  4031 I PROBE   : LECTURE OK : test
+12-30 17:39:35.002  4031  4031 I PROBE   : nom Test Portable.iso
