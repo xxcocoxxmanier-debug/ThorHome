@@ -164,6 +164,7 @@ adb shell input keyevent KEYCODE_HOME
 sleep 3
 key DPAD_DOWN DPAD_LEFT
 shot 41-apres-accueil 6
+adb shell dumpsys window | grep -E "mTopFocusedDisplayId|mCurrentFocus" >> shots/activites.txt
 adb logcat -d -s ActivityManager:E | grep -A12 "ANR in" | head -60 > shots/anr.txt
 adb shell dumpsys activity activities | grep -E "Display #|ResumedActivity|thor.home" > shots/activites.txt
 adb logcat -d AndroidRuntime:E ThorHome:V '*:S' > shots/erreurs.txt

@@ -11,14 +11,20 @@ import android.view.KeyEvent
  * déclarait que l'application ne répondait plus. Elle la repasse à l'interface à la place.
  */
 
-/** Sur la vitrine, un bouton de manette ne fait que rendre la manette à l'interface. */
+/**
+ * Sur la vitrine, les boutons sont transmis directement à l'interface (même application), puis on
+ * tente de lui rendre la manette. Android ne déplace pas toujours le focus d'un écran à l'autre,
+ * d'où la transmission : les boutons agissent dans les deux cas.
+ */
 fun Activity.forwardGamepad(event: KeyEvent): Boolean {
-    if (HomeState.isInterfaceDisplay(this) || event.keyCode == KeyEvent.KEYCODE_HOME) return false
     val gamepad = KeyEvent.isGamepadButton(event.keyCode) ||
         event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
         event.keyCode == KeyEvent.KEYCODE_BACK
-    if (gamepad && event.action == KeyEvent.ACTION_DOWN) Screens.focusInterface(this)
-    return gamepad
+    if (!gamepad) return false
+    val other = Screens.shownInterface(this) ?: return false
+    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) Screens.focusInterface(this)
+    other.dispatchKeyEvent(event)
+    return true
 }
 
 /** Donne la manette à l'écran de l'interface, un instant après son affichage. */

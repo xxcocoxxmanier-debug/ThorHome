@@ -29,17 +29,23 @@ object Screens {
      * Rien n'est fait si l'interface n'est pas affichée (un jeu ou une appli la recouvre).
      */
     fun focusInterface(from: Activity) {
-        if (HomeState.isInterfaceDisplay(from)) return
-        val other = listOfNotNull<ComponentActivity>(main.get(), top.get()).firstOrNull {
-            it !== from && !it.isDestroyed && HomeState.isInterfaceDisplay(it)
-        } ?: return
+        val other = shownInterface(from) ?: return
         from.window.decorView.postDelayed({
-            if (other.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !other.isFinishing) runCatching {
+            if (other.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) runCatching {
                 other.getSystemService(ActivityManager::class.java)?.appTasks
                     ?.firstOrNull { it.taskInfo.taskId == other.taskId }
                     ?.moveToFront()
             }
         }, 150)
+    }
+
+    /** L'interface affichée sur l'autre écran, vue depuis la vitrine ; null sinon. */
+    fun shownInterface(from: Activity): ComponentActivity? {
+        if (HomeState.isInterfaceDisplay(from)) return null
+        return listOfNotNull<ComponentActivity>(main.get(), top.get()).firstOrNull {
+            it !== from && !it.isDestroyed && !it.isFinishing && HomeState.isInterfaceDisplay(it) &&
+                it.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
     }
 
     private fun removeDuplicate() {
