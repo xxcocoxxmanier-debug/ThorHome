@@ -65,7 +65,8 @@ fun RoleScreen() {
     val swap by HomeState.swapScreens.collectAsStateWithLifecycle()
     val isInterface = remember(swap) { HomeState.isInterfaceDisplay(ctx) }
     LaunchedEffect(isInterface) {
-        (ctx as? Activity)?.setShowcaseWindow(!isInterface)
+        // Rôles inversés dans les réglages : la manette suit l'interface
+        if (!isInterface) (ctx as? Activity)?.let { Screens.focusInterface(it) }
     }
     val launching by HomeState.launching.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {

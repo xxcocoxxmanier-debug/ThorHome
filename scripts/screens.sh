@@ -159,6 +159,12 @@ adb shell input keyevent KEYCODE_HOME
 sleep 12
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 shot 40-vitrine-seule 6
+# Après Accueil, les boutons doivent encore atteindre l'interface
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+key DPAD_DOWN DPAD_LEFT
+shot 41-apres-accueil 6
+adb logcat -d -s ActivityManager:E | grep -A12 "ANR in" | head -60 > shots/anr.txt
 adb shell dumpsys activity activities | grep -E "Display #|ResumedActivity|thor.home" > shots/activites.txt
 adb logcat -d AndroidRuntime:E ThorHome:V '*:S' > shots/erreurs.txt
 exit 0

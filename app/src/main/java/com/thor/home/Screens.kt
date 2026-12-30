@@ -1,8 +1,11 @@
 package com.thor.home
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.hardware.display.DisplayManager
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
 import java.lang.ref.WeakReference
 
 /**
@@ -19,6 +22,24 @@ object Screens {
         if (activity is MainActivity) main = WeakReference(activity)
         if (activity is TopActivity) top = WeakReference(activity)
         removeDuplicate()
+    }
+
+    /**
+     * Appelé par la fenêtre qui a la manette : si c'est la vitrine, on la repasse à l'interface.
+     * Rien n'est fait si l'interface n'est pas affichée (un jeu ou une appli la recouvre).
+     */
+    fun focusInterface(from: Activity) {
+        if (HomeState.isInterfaceDisplay(from)) return
+        val other = listOfNotNull<ComponentActivity>(main.get(), top.get()).firstOrNull {
+            it !== from && !it.isDestroyed && HomeState.isInterfaceDisplay(it)
+        } ?: return
+        from.window.decorView.postDelayed({
+            if (other.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !other.isFinishing) runCatching {
+                other.getSystemService(ActivityManager::class.java)?.appTasks
+                    ?.firstOrNull { it.taskInfo.taskId == other.taskId }
+                    ?.moveToFront()
+            }
+        }, 150)
     }
 
     private fun removeDuplicate() {
